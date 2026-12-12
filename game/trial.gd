@@ -43,6 +43,15 @@ const TRAILS = [
 	]
 ]
 const GHOST_RATE = 10
+const RING_RADIUS = 1.55
+var rings = []
+var caught = {}
+var ring_flash = 0.0
+var ring_best = 0
+var last_takeoff = -1.0
+var takeoff_speed = 0.0
+var low_route = false
+var pop_until = 0.0
 var course = Course.new(true)
 var index
 var mode
@@ -83,7 +92,11 @@ func _init(level):
 			var p = pos + Vector3(row[1] * ease, -row[2] * ease - row[3] * pow(sin(PI * t), 2), -i)
 			path.append(p)
 			if i % 8 == 5 and i < row[0] - 3:
-				course.food.append(p + Vector3.UP * 0.84)
+				var line = Vector3.ZERO
+				if row[4] and sections.size() > 0 and row[0] - i < 24:
+					var side = 1 if rings.size() % 2 else -1
+					line.x = side * 1.9 * smoothstep(24, 6, row[0] - i)
+				course.food.append(p + Vector3.UP * 0.84 + line)
 		var width = [3.5, 2.95, 2.45][index]
 		var section = {
 			points = path,
@@ -94,6 +107,11 @@ func _init(level):
 			lip = -path.back().z
 		}
 		sections.append(section)
+		if section.gap:
+			var side = 1 if rings.size() % 2 else -1
+			var offset = 0.0 if rings.is_empty() and index == 0 else [1.85, 2.15, 2.40][index] * side
+			section.ring = rings.size()
+			rings.append(path.back() + Vector3(offset, 2.77, -section.gap * 0.47))
 		course.add_path(path, width)
 		if sections.size() > 1:
 			checkpoints.append(path[5])
@@ -121,6 +139,8 @@ func make_fork(i):
 		path.append(p)
 	section.fork = path
 	section.side = side
+	for k in range(12, 32, 4):
+		course.food.append(path[k] + Vector3.UP * 0.84)
 	course.add_path(path, 2.65)
 
 
@@ -146,6 +166,8 @@ func reset():
 	checkpoint = 0
 	splits.clear()
 	collected.clear()
+	caught.clear()
+	ring_flash = 0
 	samples.clear()
 	falls = 0
 	banner = ""
@@ -154,6 +176,12 @@ func reset():
 
 
 func respawn(penalty = true):
+	last_takeoff = -1.0
+	takeoff_speed = 0.0
+	low_route = false
+	fork_side = 0
+	pop_until = 0
+	ring_flash = 0
 	streak = 0
 	boost_end = 0
 	players[1] = course.rider(checkpoints[checkpoint])
@@ -176,25 +204,62 @@ func tick(cmd, dt):
 	if samples.size() < 18000 and time * GHOST_RATE >= samples.size():
 		samples.append(s.pos)
 	time += dt
+	var before = s.pos
+	var can_jump = s.ground or s.grace > 0
 	course.move(s, cmd.wish, cmd.slide, cmd.jump, false, dt)
+	if can_jump and not s.ground and s.vel.y > 7:
+		last_takeoff = -before.z
+		takeoff_speed = speed
+		var edge = segment(last_takeoff)
+		if edge.gap and edge.lip - last_takeoff <= 3.5 and last_takeoff <= edge.lip + 1.2 and s.vel.z < -5:
+			# The last arrow rewards a late jump and helps a slower runner clear Sunbreak.
+			var push = maxf(3.6, 18.5 - speed) if index == 0 else 3.6
+			var kick = Vector3(s.vel.x, 0, s.vel.z).normalized() * push
+			s.vel += kick
+			pop_until = time + 0.52
 	var d = -s.pos.z
 	var p = center(d)
 	var section = segment(d)
+	low_route = section.has("fork") and absf(s.pos.x - p.x) > 3.6 and s.pos.y < p.y - 0.8
 	fork_side = (
-		section.side if section.feature == "fork" and d > section.lip - 34 and d < section.lip - 18 else 0
+		section.side if section.feature == "fork" and d > section.lip - 50 and d < section.lip - 18 else 0
 	)
 	if section.feature == "hollow" and d > section.start + 8 and d < section.lip - 6 and s.pos.y > p.y - 1:
 		# Bank into the curved walls and skim the ceiling on high jumps.
 		var offset = clampf(s.pos.x - p.x, -section.width + 0.45, section.width - 0.45)
 		if absf(s.pos.x - p.x) > absf(offset):
 			s.pos.x = p.x + offset
-			s.vel.x = 0.0
+			var tangent = center(d + 1) - p
+			tangent.y = 0
+			var sign_z = 1.0 if s.vel.z <= 0 else -1.0
+			var skim = tangent.normalized() * sign_z * Vector2(s.vel.x, s.vel.z).length()
+			s.vel.x = skim.x
+			s.vel.z = skim.z
 		if s.pos.y > p.y + 3.7:
 			s.pos.y = p.y + 3.7
 			s.vel.y = minf(s.vel.y, 0)
 	if s.pos.y < p.y - 6.6 or absf(p.x - s.pos.x) > 14 or d < -10 or d > distance + 22:
+		var hint = "Steer with the mouse"
+		if absf(p.x - s.pos.x) < 4.0 and d >= 0:
+			if last_takeoff < 0:
+				hint = "Space at the gold arrows"
+			elif takeoff_speed < 15:
+				hint = "Hold W + Shift downhill"
+			else:
+				hint = "Jump closer to the edge"
 		respawn()
+		banner = hint
+		banner_end = time + 1.65
 		return
+	if section.has("ring") and not s.ground and not caught.has(section.ring):
+		var ring = rings[section.ring]
+		if before.z >= ring.z and s.pos.z < ring.z:
+			var at = before.lerp(s.pos, (before.z - ring.z) / (before.z - s.pos.z))
+			if (at + Vector3.UP * 1.1).distance_to(ring) <= RING_RADIUS:
+				caught[section.ring] = true
+				ring_flash = time + 0.7
+				boost_end = maxf(boost_end, time) + 0.8
+				s.vel += Vector3(s.vel.x, 0, s.vel.z).normalized() * 2.6
 	speed = Vector2(s.vel.x, s.vel.z).length()
 	for i in course.food.size():
 		if collected.has(i) or absf(course.food[i].z - s.pos.z) > 2:
@@ -204,12 +269,13 @@ func tick(cmd, dt):
 			streak += 1
 			if streak == 5:
 				streak = 0
-				boost_end = time + 1.35
+				boost_end = maxf(boost_end, time + 1.35)
 	if time < boost_end and speed > 0.1 and cmd.wish != Vector3.ZERO:
 		var gain = minf(speed + 8 * dt, 35.0) / speed
 		s.vel.x *= gain
 		s.vel.z *= gain
 	if s.ground and checkpoint + 1 < checkpoints.size() and d >= -checkpoints[checkpoint + 1].z:
+		last_takeoff = -1.0
 		split_delta = time - best_splits[checkpoint] if checkpoint < best_splits.size() else 0
 		splits.append(time)
 		checkpoint += 1
@@ -219,6 +285,14 @@ func tick(cmd, dt):
 		banner_end = time + 1.3
 	if d >= distance and s.ground:
 		outcome = medal(index, time)
+
+
+func earned_crown():
+	return outcome == "Gold" and not falls and caught.size() == rings.size()
+
+
+static func ring_count(level):
+	return TRAILS[level].filter(func(row): return row[4] > 0).size()
 
 
 static func medal(level, elapsed):

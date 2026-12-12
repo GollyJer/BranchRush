@@ -153,15 +153,19 @@ func show_page(page):
 		return
 	var back = show_page.bind("home")
 	var host = multiplayer.is_server()
+	if net.rally.active and page == "end":
+		rally_results(host)
+		return
 	if main.forest and page == "end":
 		var g = net.game
 		heading(g.mode)
-		label(g.outcome, 97, 33, GOLD)
+		label("Trail crown!" if g.earned_crown() else g.outcome, 97, 33, GOLD)
 		label(stamp(g.time), 151, 53)
 		label("New personal best!" if main.new_best else "Best    " + stamp(g.previous_best), 232, 22, GOLD)
-		label("%d acorns     •     %d resets" % [g.collected.size(), g.falls], 284, 20)
-		label("Gold   %ds     Silver   %ds     Bronze   %ds" % Trial.MEDALS[g.index], 321, 17)
-		button("Race your ghost", 385, main.retry, GOLD)
+		label("%d / %d rings    •    Resets  %d" % [g.caught.size(), g.rings.size(), g.falls], 278, 20)
+		label("Crown    Gold + every ring + no resets", 310, 17, GOLD)
+		label("Gold   %ds     Silver   %ds     Bronze   %ds" % Trial.MEDALS[g.index], 339, 17)
+		button("Race your ghost    [T]", 385, main.retry, GOLD)
 		button(
 			"Next trail" if g.index < 2 else "Choose trail",
 			462,
@@ -175,7 +179,7 @@ func show_page(page):
 			heading("How to play")
 			label("Time trials", 104, 26, GOLD)
 			label(
-				"Race the clock from branch to branch.\nGrab five acorns for a burst of speed.\nJump at the gold arrows or take a\nlower limb where the trail forks.",
+				"Race the clock from branch to branch.\nFly through rings for a burst of speed.\nJump at the gold arrows or take a\nlower limb where the trail forks.",
 				155,
 				19
 			)
@@ -188,7 +192,7 @@ func show_page(page):
 			button("Backyard controls", 445, show_page.bind("help"), TEAL)
 		"trails":
 			heading("Time trials")
-			label("Move to start. Beat your ghost.", 90, 20)
+			label("Crown    Gold + every ring + no resets", 90, 18)
 			for i in 3:
 				var best = main.record(Trial.NAMES[i], 1)
 				var status = (
@@ -197,7 +201,19 @@ func show_page(page):
 					else "Gold   %ds" % Trial.MEDALS[i][0]
 				)
 				button(Trial.NAMES[i], 145 + i * 125, main.race.bind(i), GOLD if i == 0 else TEAL)
-				label(["Wild", "Steep", "Expert"][i] + "    /    " + status, 211 + i * 125, 18)
+				var mark = (
+					"Crowned"
+					if main.config.get_value("crowns", Trial.NAMES[i], false)
+					else (
+						"%d/%d rings"
+						% [main.config.get_value("rings", Trial.NAMES[i], 0), Trial.ring_count(i)]
+					)
+				)
+				label(
+					["Wild", "Steep", "Expert"][i] + "    •    " + status + "    •    " + mark,
+					211 + i * 125,
+					17
+				)
 		"solo":
 			heading("Solo run")
 			label("Autumn backyard", 110, 28)
@@ -227,10 +243,20 @@ func show_page(page):
 			label("%d / 8 squirrels" % net.names.size(), 85, 20, GOLD)
 			var i = 0
 			for id in net.names:
-				label(net.names[id] + ("  (host)" if id == 1 else ""), 123 + i * 27, 19, PAPER)
+				label(net.names[id] + ("  (host)" if id == 1 else ""), 115 + i * 23, 18, PAPER)
 				i += 1
+			var rule = (
+				{
+					"Co-op": "1–8   •   Fill the stash together",
+					"Cat chase": "1–8   •   Gather acorns and dodge the cat",
+					"Tag": "2–8   •   One chaser against the crew",
+					"Saboteur": "4–8   •   Unmask the hidden chaser"
+				}
+				. get(net.mode, "2–8   •   Get all rings and finish in 90s")
+			)
+			label(rule, 308, 17, GOLD)
 			if host:
-				button("Mode    " + net.mode + "   ›", 355, next_mode, TEAL, 42, 356, 46)
+				button("Mode    " + net.mode + "   ›", 351, next_mode, TEAL, 30, 380, 46)
 				if net.lobby:
 					button(
 						"Invite on Steam",
@@ -249,7 +275,18 @@ func show_page(page):
 							)
 					)
 					label("Host   " + addresses[0] if addresses else "Direct game   /   UDP 27483", 414, 18)
-				button("Start run", 477, net.begin, GOLD)
+				var minimum = (
+					4
+					if net.mode == "Saboteur"
+					else (2 if net.mode == "Tag" or net.mode in net.rally.MODES else 1)
+				)
+				var start = button(
+					"Start run" if net.names.size() >= minimum else "Waiting for %d players" % minimum,
+					477,
+					net.begin,
+					GOLD
+				)
+				start.disabled = net.names.size() < minimum
 			else:
 				label(net.mode, 393, 24, GOLD)
 				label("Waiting for the host", 466, 20)
@@ -267,6 +304,10 @@ func show_page(page):
 					"R   Return to checkpoint",
 					"T   Restart the clock and run"
 				]
+				lines[3] = "Fly through gold rings for a boost."
+				if net.rally.active:
+					lines[4] = "Collect every ring together in 90 seconds."
+					lines[7] = "One runner must also cross the finish."
 				for i in lines.size():
 					label(lines[i], 108 + 49 * i, 19, PAPER if i < 6 else GOLD)
 				button("Back", 555, show_page.bind("pause"), PAPER, 42, 356, 48)
@@ -296,11 +337,14 @@ func show_page(page):
 			if page == "controls":
 				back = show_page.bind("pause")
 		"pause":
-			heading("Paused" if net.names.size() == 1 else "Run in progress")
+			heading("Paused" if net.names.size() == 1 and not net.rally.active else "Run in progress")
+			label("V in game    •    Steady camera " + ("on" if main.steady else "off"), 102, 18)
 			button("Resume", 165, show_page.bind("run"), GOLD)
 			button("How to play", 243, show_page.bind("controls"))
 			button("Sound  " + ("off" if main.muted else "on"), 321, toggle_audio)
-			if net.names.size() == 1:
+			if net.rally.active and host:
+				button("Return crew to lobby", 405, main.return_lobby, TEAL)
+			elif net.names.size() == 1 and not net.rally.active:
 				button("Restart", 401, main.retry if main.forest else net.begin, TEAL)
 				if main.forest:
 					button("Choose trail", 475, trail_select, TEAL, 42, 356, 46)
@@ -312,9 +356,28 @@ func show_page(page):
 			label("Winter stash    %d / %d" % [g.stash, g.goal], 192)
 			label(stamp(g.time), 239, 44)
 			if g.hunter:
-				label("Chaser   " + net.names.get(g.hunter, "—"), 328, 21)
+				label("Chaser   " + net.names.get(g.hunter, "—"), 307, 19)
 			elif main.new_best:
-				label("New personal best!", 328, 23, GOLD)
+				label("New personal best!", 307, 19, GOLD)
+			if g.starting_count > 1:
+				var row = 0
+				var titles = {"banked": "Stash points", "rescues": "Rescues", "knocks": "Catches"}
+				for key in ["banked", "rescues", "knocks"]:
+					var leader = 0
+					for id in g.players:
+						if g.players[id].get(key, 0) > g.players.get(leader, {}).get(key, 0):
+							leader = id
+					if leader:
+						label(
+							(
+								"%s    %d    •    %s"
+								% [titles[key], g.players[leader][key], net.names.get(leader, "Squirrel")]
+							),
+							332 + row * 22,
+							16,
+							GOLD
+						)
+						row += 1
 			if host:
 				button("Run again", 413, net.begin, GOLD)
 				if net.names.size() > 1 or main.online:
@@ -356,8 +419,9 @@ func toggle_audio():
 
 
 func next_mode():
-	mode_index = (Run.MODES.find(net.mode) + 1) % Run.MODES.size()
-	net.mode = Run.MODES[mode_index]
+	var modes = ["Co-op"] + net.rally.MODES + Run.MODES.slice(1)
+	mode_index = (modes.find(net.mode) + 1) % modes.size()
+	net.mode = modes[mode_index]
 	net.update_lobby()
 
 
@@ -423,7 +487,7 @@ func hud(g):
 	if s.out > g.time:
 		status = "Dizzy!   %ds" % ceili(s.out - g.time)
 	elif chaser:
-		status = "Flying squirrel"
+		status = "Chaser    •    %d carried" % s.bag.size()
 	card(Rect2(24, bottom - 86, 276, 86))
 	text_at(status, 42, bottom - 52, 23, GOLD)
 	text_at("%d m/s    •    %d perk points" % [s.vel.length(), s.points], 42, bottom - 20, 18)
@@ -464,9 +528,17 @@ func hud(g):
 			"Hold Space to glide   •   Click to pounce %s   •   F trap %s"
 			% [cooldown(s.cooldown - g.time), cooldown(s.trap_ready - g.time)]
 		)
+		if g.mode == "Saboteur":
+			card(Rect2(24, 124, 276, 44))
+			var action = (
+				"Bank to steal up to 2"
+				if g.time >= g.siphon_ready
+				else "Steal again in %ds" % ceili(g.siphon_ready - g.time)
+			)
+			text_at(action, 24, 153, 18, GOLD, 276)
 	if g.mode == "Cat chase" and g.cat.distance_to(s.pos) < 12:
 		tip = "Cat close by!   •   Hold right click to look back"
-	if s.bag.any(g.golden):
+	if not chaser and s.bag.any(g.golden):
 		text_at("Golden acorn   +3", 40, bottom - 102, 17, INK)
 	if g.notice_until > g.time:
 		tip = g.notice
@@ -532,7 +604,15 @@ func radar(g, s):
 				Color.WHITE
 			)
 		else:
-			draw_circle(center + point.limit_length(86), 5, Color.RED if player.out > g.time else color)
+			var here = center + point.limit_length(86)
+			if g.mode == "Tag" and player == g.players.get(g.hunter):
+				draw_circle(here, 8, Color("ff6666"))
+				draw_arc(here, 11 + 2 * sin(6 * main.time), 0, TAU, 20, PAPER, 2)
+			elif player.out > g.time:
+				draw_circle(here, 8 + 2 * sin(main.time * 7), GOLD)
+				text_at("+", here.x - 6, here.y + 5, 16, INK)
+			else:
+				draw_circle(here, 5, color)
 	if g.mode == "Cat chase":
 		draw_circle(center + Vector2(g.cat.x, g.cat.z).rotated(main.yaw) * 1.08, 6, Color("ff4444"))
 
@@ -545,7 +625,16 @@ func trail_hud(g):
 	var t = clampf(d / g.distance, 0, 1)
 	var rush = g.time < g.boost_end
 	var mint = Color("64ffda")
-	if rush:
+	if g.ring_flash > g.time and not main.steady:
+		var power = (g.ring_flash - g.time) / 0.7
+		for i in 18:
+			var a = i * TAU / 18 + 0.07 * sin(i * 4.0)
+			var radius = Vector2(cos(a), sin(a)) * size
+			var origin = size * 0.5 + radius * (0.21 + 0.54 * (1 - power))
+			draw_line(
+				origin, origin + radius * (0.025 * power), Color(1, 0.82, 0.21, power * 0.93), 4, true
+			)
+	if rush and not main.steady:
 		for i in 30:
 			var a = i * TAU / 30
 			var v = Vector2(cos(a), sin(a)) * size * 0.79
@@ -555,9 +644,12 @@ func trail_hud(g):
 			)
 	card(Rect2(24, 22, 254, 87))
 	text_at(g.mode, 44, 56, 23, GOLD)
-	text_at("%d / %d m" % [maxi(d, 0), g.distance], 44, 88, 18)
+	var rally = net.rally
+	var count = rally.owners.size() if rally.active else g.caught.size()
+	text_at("%d m    •    %d/%d rings" % [maxi(d, 0), count, g.rings.size()], 44, 88, 18)
+	var clock = maxf(0, rally.DURATION - maxf(0, rally.elapsed)) if rally.active else g.time
 	card(Rect2(mid - 98, 22, 196, 62))
-	text_at(stamp(g.time), mid - 98, 65, 34, PAPER, 196)
+	text_at(stamp(clock), mid - 98, 65, 34, GOLD if rally.active and clock < 15 else PAPER, 196)
 	card(Rect2(size.x - 197, 22, 173, 87))
 	text_at("%d m/s" % roundi(g.speed), size.x - 197, 61, 28, mint if rush else PAPER, 173)
 	for i in 5:
@@ -568,8 +660,42 @@ func trail_hud(g):
 	draw_line(start, start + Vector2(416 * t, 0), GOLD, 5, true)
 	for marker in g.checkpoints:
 		draw_circle(start + Vector2(-416 * marker.z / g.distance, 0), 4, PAPER)
+	for i in g.rings.size():
+		var p = start + Vector2(-416 * g.rings[i].z / g.distance, -13)
+		draw_circle(p, 5, NIGHT)
+		draw_circle(
+			p, 4, mint if g.caught.has(i) else GOLD, g.caught.has(i), -1 if g.caught.has(i) else 2, true
+		)
+	if rally.active:
+		for id in rally.poses:
+			if id != multiplayer.get_unique_id() and net.names.has(id):
+				var p = start + Vector2(clampf(-416 * rally.poses[id].z / g.distance, 0, 416), 0)
+				draw_circle(p, 7, NIGHT)
+				draw_circle(p, 5, Color(Critter.SCARVES[net.names.keys().find(id)]))
 	draw_circle(start + Vector2(416 * t, 0), 8, mint, true, -1, true)
-	if not g.started:
+	if rally.active and rally.elapsed < 0:
+		card(Rect2(mid - 300, bottom - 174, 600, 120))
+		text_at(
+			"Waiting for crew" if rally.waiting else str(ceili(-rally.elapsed)),
+			mid - 300,
+			bottom - 125,
+			34,
+			GOLD,
+			600
+		)
+		text_at(
+			"Get every ring as a team. One squirrel must finish.", mid - 300, bottom - 91, 19, PAPER, 600
+		)
+		text_at(
+			"Hold W + Shift     •     Mouse to steer     •     Space to jump",
+			mid - 300,
+			bottom - 66,
+			16,
+			GOLD,
+			600
+		)
+		return
+	if not g.started and not rally.active:
 		card(Rect2(mid - 337, bottom - 144, 674, 98))
 		text_at(
 			"Move to start    •    Gold under %d seconds" % Trial.MEDALS[g.index][0],
@@ -591,21 +717,57 @@ func trail_hud(g):
 	var section = g.segment(d)
 	var gap = section.lip - d
 	var cue = ""
-	if g.fork_side:
+	if g.low_route:
+		cue = "Lower limb    •    Keep sliding"
+	elif g.fork_side and not rally.active:
 		cue = "Lower limb on the " + ("left" if g.fork_side < 0 else "right")
 	elif section.gap and gap > 0 and gap < maxf(16, g.speed * 0.86) and player.ground:
-		cue = (
-			"Space   •   Jump"
-			if gap < minf(maxf(4, g.speed * 0.44), maxf(5, g.speed * 0.80 - section.gap + 3))
-			else "Gap ahead"
-		)
+		var window = minf(maxf(4, g.speed * 0.44), maxf(5, g.speed * 0.80 - section.gap + 3))
+		cue = "Space   •   Jump" if gap < window else "Gap ahead"
+		if gap <= 3.5:
+			cue = "Jump now!"
 	elif g.speed < 14 and player.ground and not player.slide:
 		cue = "Hold Shift to slide"
+	elif g.time < g.ring_flash:
+		cue = "Ring boost!"
+	elif g.time < g.pop_until:
+		cue = "Perfect launch!"
 	elif rush:
 		cue = "Acorn rush!"
+	if rally.active and count == g.rings.size() and not rally.finishers and not cue:
+		cue = "All rings! Reach the finish"
 	if cue:
 		card(Rect2(mid - 150, bottom - 105, 300, 49))
 		text_at(cue, mid - 150, bottom - 73, 21, GOLD, 300)
-	if g.banner_end > g.time:
-		card(Rect2(mid - 134, 99, 268, 44))
-		text_at(g.banner, mid - 134, 128, 19, mint if g.split_delta <= 0 else PAPER, 268)
+	var notice = g.banner if g.banner_end > g.time else ""
+	if rally.active and rally.announce_until > rally.elapsed:
+		notice = rally.announced
+	if notice:
+		card(Rect2(mid - 192, 99, 384, 44))
+		text_at(notice, mid - 192, 128, 19, mint if g.split_delta <= 0 else PAPER, 384)
+
+
+func rally_results(host):
+	var r = net.rally
+	heading(net.game.outcome)
+	label("%s    •    %s" % [net.game.mode, stamp(r.elapsed)], 92, 22)
+	label(
+		"%d/%d rings    •    %d finished" % [r.owners.size(), net.game.rings.size(), r.finishers.size()],
+		133,
+		20,
+		GOLD
+	)
+	for i in net.names.size():
+		var id = net.names.keys()[i]
+		var title = "   •   Finish" if r.finishers.has(id) else ""
+		label(
+			"%s     •    Rings  %d%s" % [net.names[id], r.owners.values().count(id), title],
+			183 + 26 * i,
+			18
+		)
+	if host:
+		button("Play again", 406, net.begin, GOLD)
+		button("Back to lobby", 479, main.return_lobby, TEAL, 42, 356, 46)
+	else:
+		label("Waiting for the host", 451, 20)
+	button("Leave game", 555, main.home, PAPER, 42, 356, 48)

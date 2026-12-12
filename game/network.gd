@@ -3,6 +3,8 @@ extends Node
 # Both transports use the same host-owned simulation and RPCs.
 const PORT = 27483
 const Run = preload("res://game/run.gd")
+const Trial = preload("res://game/trial.gd")
+var rally = preload("res://game/rally.gd").new()
 signal lobby_changed
 signal disconnected(reason)
 signal started
@@ -26,6 +28,9 @@ var frame = 0
 
 
 func _ready():
+	rally.name = "Rally"
+	rally.net = self
+	add_child(rally)
 	multiplayer.connected_to_server.connect(func(): register.rpc_id(1, nickname))
 	multiplayer.peer_disconnected.connect(on_leave)
 	multiplayer.connection_failed.connect(func(): fail("Couldn’t connect to the host."))
@@ -55,6 +60,7 @@ func _process(_dt):
 
 
 func stop():
+	rally.clear()
 	opening = false
 	if lobby:
 		steam.leaveLobby(lobby)
@@ -143,6 +149,10 @@ func on_leave(id):
 	commands.erase(id)
 	last_input.erase(id)
 	ack.erase(id)
+	if rally.active:
+		rally.depart(id)
+		remove_player.rpc(id)
+		return
 	if game:
 		if game.outcome:
 			return
@@ -157,7 +167,9 @@ func on_leave(id):
 @rpc("authority", "reliable")
 func remove_player(id):
 	names.erase(id)
-	if game:
+	if rally.active:
+		rally.depart(id)
+	elif game:
 		game.depart(id)
 
 
@@ -181,6 +193,7 @@ func register(label: String):
 
 
 func update_lobby():
+	rally.clear()
 	multiplayer.multiplayer_peer.refuse_new_connections = false
 	if lobby:
 		steam.setLobbyJoinable(lobby, true)
@@ -190,6 +203,7 @@ func update_lobby():
 
 @rpc("authority", "reliable")
 func sync_lobby(roster, kind):
+	rally.clear()
 	names = roster
 	mode = kind
 	game = null
@@ -208,6 +222,9 @@ func reset_inputs():
 func begin():
 	if not multiplayer.is_server():
 		return
+	if mode in rally.MODES and names.size() < 2:
+		message.emit("A rally needs at least two squirrels")
+		return
 	if (mode == "Saboteur" and names.size() < 4) or (mode == "Tag" and names.size() < 2):
 		message.emit("Need more players for " + mode)
 		return
@@ -216,6 +233,11 @@ func begin():
 	reset_inputs()
 	multiplayer.multiplayer_peer.refuse_new_connections = true
 	generation += 1
+	if mode in rally.MODES:
+		game = Trial.new(rally.MODES.find(mode))
+		begin_client.rpc(generation, names, mode, 0)
+		rally.begin()
+		return
 	game = Run.new(course, names.keys(), mode)
 	for id in names:
 		if id != 1:
@@ -231,6 +253,10 @@ func begin_client(version, roster, kind, role):
 	reset_inputs()
 	names = roster
 	mode = kind
+	if mode in rally.MODES:
+		game = Trial.new(rally.MODES.find(mode))
+		rally.begin()
+		return
 	game = Run.new(course, names.keys(), mode)
 	game.hunter = role
 	started.emit()
@@ -255,14 +281,20 @@ func host_action(id, verb, target):
 func request(version: int, verb: String, target):
 	if target is not int and not (target is float and is_finite(target) and verb in ["throw", "pounce"]):
 		return
-	if game and multiplayer.is_server() and version == generation:
+	if game and not rally.active and multiplayer.is_server() and version == generation:
 		host_action(multiplayer.get_remote_sender_id(), verb, target)
 
 
 @rpc("any_peer", "call_remote", "unreliable_ordered", 1)
 func control(version: int, seq: int, wish: Vector3, slide: bool, jump: bool, hold: bool):
 	var id = multiplayer.get_remote_sender_id()
-	if not multiplayer.is_server() or not game or not game.players.has(id) or version != generation:
+	if (
+		rally.active
+		or not multiplayer.is_server()
+		or not game
+		or not game.players.has(id)
+		or version != generation
+	):
 		return
 	if not wish.is_finite() or seq <= ack.get(id, 0):
 		return
@@ -315,7 +347,9 @@ func send_state():
 	var states = {}
 	for id in names:
 		var s = game.players[id]
-		states[id] = [s.pos, s.vel, s.face, s.ground, s.slide, s.glide, s.out, s.bag, s.climb, s.grace]
+		states[id] = [
+			s.pos, s.vel, s.face, s.ground, s.slide, s.glide, s.out, s.bag, s.climb, s.grace, s.buffer
+		]
 	for id in names:
 		if id != 1:
 			var me = game.players[id]
@@ -336,7 +370,14 @@ func send_state():
 					game.notice,
 					game.notice_until
 				],
-				[me.perks, me.points, me.cooldown, me.trap_ready, game.votes.get(id, 0)]
+				[
+					me.perks,
+					me.points,
+					me.cooldown,
+					me.trap_ready,
+					game.votes.get(id, 0),
+					game.siphon_ready if id == game.hunter else 0.0
+				]
 			)
 
 
@@ -370,12 +411,14 @@ func snapshot(version, confirmed, states, fruits, loose, shared, personal):
 		s.bag = data[7]
 		s.climb = data[8]
 		s.grace = data[9]
+		s.buffer = data[10]
 	var me = game.players[multiplayer.get_unique_id()]
 	me.perks = personal[0]
 	me.points = personal[1]
 	me.cooldown = personal[2]
 	me.trap_ready = personal[3]
 	game.votes[multiplayer.get_unique_id()] = personal[4]
+	game.siphon_ready = personal[5]
 	while pending.size() > sequence - confirmed:
 		pending.pop_front()
 	for cmd in pending:
@@ -384,13 +427,22 @@ func snapshot(version, confirmed, states, fruits, loose, shared, personal):
 
 func end_run():
 	if names.size() > 1:
-		results.rpc(generation, game.outcome, game.stash, game.time, game.hunter)
+		var stats = {}
+		for id in game.players:
+			var s = game.players[id]
+			stats[id] = [s.get("banked", 0), s.get("rescues", 0), s.get("knocks", 0)]
+		results.rpc(generation, game.outcome, game.stash, game.time, game.hunter, stats)
 	finished.emit()
 
 
 @rpc("authority", "reliable")
-func results(version, outcome, total, elapsed, hunter):
+func results(version, outcome, total, elapsed, hunter, stats):
 	if game and version == generation:
+		for id in stats:
+			if game.players.has(id):
+				game.players[id].banked = stats[id][0]
+				game.players[id].rescues = stats[id][1]
+				game.players[id].knocks = stats[id][2]
 		game.outcome = outcome
 		game.stash = total
 		game.time = elapsed

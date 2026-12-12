@@ -1,5 +1,6 @@
 extends SceneTree
 
+const QA = preload("res://tests/rally.gd")
 const Trial = preload("res://game/trial.gd")
 const DT = 1.0 / 60
 
@@ -29,6 +30,15 @@ func _initialize():
 		assert(g.outcome == "Gold" and not g.falls)
 		assert(g.checkpoint == g.checkpoints.size() - 1 and g.splits.size() == g.checkpoint)
 		assert(g.collected.size() > 20)
+		var centerline = g.time
+		g.reset()
+		for step in 3600:
+			g.tick(QA.race_input(g), DT)
+			if g.outcome:
+				break
+		assert(g.earned_crown() and g.rings.size() == Trial.ring_count(i))
+		assert(g.time < centerline, "A precise ring line should beat a plain run")
+		print("Crown %s   %d rings   %.2fs" % [g.mode, g.caught.size(), g.time])
 		g.ghost = g.samples.duplicate()
 		g.reset()
 		assert(g.echo() == g.players[1].pos and g.samples.is_empty())
@@ -49,6 +59,23 @@ func _initialize():
 		for j in g.sections.size():
 			if g.sections[j].has("fork"):
 				check_detour(g, j)
+	var beginner = Trial.new(0)
+	for step in 3600:
+		var cmd = QA.race_input(beginner)
+		cmd.slide = false
+		var s = beginner.players[1]
+		var target = beginner.center(-s.pos.z + 4) - s.pos
+		target.y = 0
+		cmd.wish = target.normalized()
+		beginner.tick(cmd, DT)
+		if beginner.outcome:
+			break
+	assert(beginner.outcome == "Bronze" and not beginner.falls)
+	var coast = Trial.new(0)
+	coast.players[1].vel = Vector3.FORWARD * 24
+	for i in 15:
+		coast.tick({wish = Vector3.FORWARD, jump = false, slide = false}, DT)
+	assert(coast.speed > 21 and coast.speed < 24)
 	var trail = Trial.new(0)
 	var rider = trail.players[1]
 	rider.pos.y += 0.1

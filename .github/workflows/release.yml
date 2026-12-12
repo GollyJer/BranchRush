@@ -90,7 +90,11 @@ jobs:
         run: |
           sha256sum BranchRush-*.zip > SHA256SUMS.txt
           cat > notes.md <<'NOTES'
-          Race through the treetops in three first-person time trials or gather acorns in the backyard with up to eight players. Solo play and direct multiplayer work without a Steam account.
+          **Ring Rally** brings 2–8 players onto the forest trails. Fly through every ring together and get one squirrel across the finish in 90 seconds. From **Play with friends**, host a direct game and click **Mode** once to try Rally · Sunbreak. Everyone needs the same version.
+
+          In solo time trials, earn a crown by collecting every ring on a gold run without resets. Release Shift to carve, jump near the last arrow for extra reach, and slide into downhill landings. Press V for a steady camera.
+
+          Backyard chases now include cat sprints, quicker follow-up pounces, stash theft in Saboteur and end-of-run highlights.
 
           **Windows (64-bit)** — Download BranchRush-Windows.zip, choose Extract All, then open BranchRush.exe.
 

@@ -63,6 +63,12 @@ func _ready():
 	make("ouch", [293, 220, 165, 110], 0.108)
 	make("win", [392, 523, 659, 784, 1047, 1319], 0.15)
 	make("perk", [740, 880, 1175], 0.09)
+	make("ring", [784, 1175, 1568, 2093], 0.082)
+	make("bounce", [220, 330, 494, 740, 1109], 0.059)
+	make("pounce", [349, 261, 196, 130], 0.046)
+	make("trap", [165, 110, 165], 0.067)
+	make("bell", [1047, 784, 1047], 0.29)
+	make("throw", [494, 622, 784], 0.035)
 
 
 func make(key, notes, length):
@@ -83,11 +89,11 @@ func make(key, notes, length):
 	clips[key] = stream
 
 
-func play(key, db = -7.0):
+func play(key, db = -7.0, pitch = 1.0):
 	if DisplayServer.get_name() == "headless":
 		return
 	var voice = players[channel]
-	voice.pitch_scale = 1.0
+	voice.pitch_scale = pitch
 	voice.stream = clips[key]
 	voice.volume_db = db
 	voice.play()

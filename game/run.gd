@@ -4,6 +4,15 @@ const LIMIT = 600.0
 const MODES = ["Co-op", "Cat chase", "Tag", "Saboteur"]
 const HOME = Vector3(0, 12, 0)
 const EMPTY = {wish = Vector3.ZERO, slide = false, jump = false, hold = false}
+const SIPHON_CAP = 2
+const SIPHON_COOLDOWN = 20.0
+const WRONG_VOTE_PENALTY = 5
+const POUNCE_CATCH_REFUND = 1.5
+const POUNCE_MIN_COOLDOWN = 1.0
+const CAT_BASE_SPEED = 8.7
+const CAT_LUNGE_SPEED = 11.5
+const CAT_SPRINT_DELAY = 5.5
+const CAT_SPRINT_REST = 4.0
 var course
 var players = {}
 var mode
@@ -18,6 +27,14 @@ var loose = {}
 var cat = Vector3(0, 12, -46)
 var cat_waypoint = cat
 var cat_wait = 4.0
+var cat_target = 0
+var cat_chase_time = 0.0
+var cat_sprints = 0
+var cat_sprint_until = 0.0
+var cat_sprint_next = CAT_SPRINT_DELAY
+var siphon_ready = 0.0
+var siphon_trip_time = -1.0
+var siphon_trip_used = 0
 var vote_time = 0.0
 var bell_ready = 0.0
 var votes = {}
@@ -40,6 +57,9 @@ func _init(map, ids, kind):
 			{
 				bag = [],
 				points = 0,
+				banked = 0,
+				rescues = 0,
+				knocks = 0,
 				out = 0.0,
 				safe = 4.0,
 				cooldown = 0.0,
@@ -81,21 +101,45 @@ func upgrade(id, index):
 		s.perks[index] += 1
 
 
-func revive(s):
+func knock_duration():
+	if not hunter:
+		return 9.0
+	return 9.0 + clampi(players.size() - 4, 0, 4) * 1.25
+
+
+func revive(s, rescuer = 0):
 	s.out = 0.0
 	s.safe = time + 3
+	if rescuer and players.has(rescuer) and players[rescuer] != s:
+		players[rescuer].rescues += 1
 	announce("Back in the chase!")
 
 
 func deposit(id, item):
 	var value = 3 if golden(item) else 1
 	players[id].points += value
-	stash += value
 	fruit[item] = time + 32
+	if id == hunter:
+		if mode == "Saboteur" and stash > 0:
+			if siphon_trip_time != time:
+				if time < siphon_ready:
+					return
+				siphon_trip_time = time
+				siphon_trip_used = 0
+			var remaining = SIPHON_CAP - siphon_trip_used
+			if remaining > 0:
+				var drain = mini(stash, mini(value, remaining))
+				if drain > 0:
+					stash -= drain
+					siphon_trip_used += drain
+					siphon_ready = time + SIPHON_COOLDOWN
+		return
+	players[id].banked += value
+	stash += value
 	if golden(item):
 		for s in players.values():
 			if s.out > time:
-				revive(s)
+				revive(s, id)
 				break
 	if stash >= goal:
 		outcome = "Winter stash full!"
@@ -105,18 +149,23 @@ func fling(id, item, velocity):
 	loose[item] = {pos = players[id].pos + Vector3.UP, vel = velocity, owner = id, start = time}
 
 
-func knock(id):
+func knock(id, from_pounce = false):
 	var s = players[id]
 	if s.out > time or s.safe > time or id == hunter:
-		return
-	s.out = time + 9
+		return false
+	s.out = time + knock_duration()
 	s.vel = Vector3.ZERO
 	for i in s.bag.size():
 		fling(id, s.bag[i], Vector3(4, 6, 0).rotated(Vector3.UP, TAU * i / s.bag.size()))
 	s.bag.clear()
 	if hunter:
-		players[hunter].points += 3
+		var h = players[hunter]
+		h.points += 3
+		h.knocks += 1
+		if from_pounce:
+			h.cooldown = minf(h.cooldown, maxf(time + POUNCE_MIN_COOLDOWN, h.cooldown - POUNCE_CATCH_REFUND))
 		check_crew()
+	return true
 
 
 func check_crew():
@@ -151,7 +200,7 @@ func action(id, action_name, target = 0):
 				s.ground = false
 				for other in players:
 					if other != id and s.pos.distance_to(players[other].pos) < 3.6:
-						knock(other)
+						knock(other, true)
 		"trap":
 			if id == hunter and time >= s.trap_ready and s.ground:
 				s.trap_ready = time + 12 - s.perks[2] * 2
@@ -166,10 +215,17 @@ func action(id, action_name, target = 0):
 				votes[id] = target
 				if votes.values().count(target) > players.size() / 2.0:
 					vote_time = 0
+					votes.clear()
 					if target == hunter:
 						outcome = "Flying squirrel exposed!"
 					else:
-						announce("Wrong suspect! Keep gathering.")
+						var lost = mini(stash, WRONG_VOTE_PENALTY)
+						stash -= lost
+						announce(
+							"Wrong suspect! Stash lost %d." % lost
+							if lost > 0
+							else "Wrong suspect! Keep gathering."
+						)
 
 
 func step_loose(dt):
@@ -229,14 +285,36 @@ func chase(dt):
 			closest = dist
 			target = id
 	if target == 0:
+		if cat_chase_time > 0.0:
+			cat_chase_time = 0.0
+			cat_sprints = 0
+			cat_sprint_until = 0.0
+			cat_sprint_next = CAT_SPRINT_DELAY
 		return
-	if cat.distance_to(cat_waypoint) < 0.3 or closest < 6:
+	cat_chase_time += dt
+	if time >= cat_sprint_until and cat_chase_time >= cat_sprint_next:
+		cat_sprints += 1
+		var duration = minf(4.5, 3.0 + cat_sprints * 0.5)
+		cat_sprint_until = time + duration
+		cat_sprint_next = cat_chase_time + duration + CAT_SPRINT_REST
+		announce("The cat is sprinting!")
+	var on_floor = cat.y < 1 and players[target].pos.y < 1
+	if cat_target != target or on_floor or cat.distance_to(cat_waypoint) < 0.3 or closest < 6:
+		cat_target = target
 		cat_waypoint = course.pursuit_point(cat, players[target].pos)
-	var speed = 8.7 if closest > 6 else 11.5
+	var speed = CAT_BASE_SPEED + mini(cat_sprints, 4) * 0.3
+	if time < cat_sprint_until:
+		speed = minf(16.0, 10.8 + cat_sprints * 1.4)
+	if closest <= 6:
+		speed = maxf(speed, CAT_LUNGE_SPEED)
 	cat = cat.move_toward(cat_waypoint, dt * speed)
 	if cat.distance_to(players[target].pos) < 1.7:
 		knock(target)
 		cat_wait = time + 4
+		cat_chase_time = 0.0
+		cat_sprints = 0
+		cat_sprint_until = 0.0
+		cat_sprint_next = CAT_SPRINT_DELAY
 
 
 func tick(inputs, dt):
@@ -263,12 +341,12 @@ func tick(inputs, dt):
 				s.next_point += 15
 			if time < s.pouncing_until:
 				for other in players:
-					if s.pos.distance_to(players[other].pos) < 2.4:
-						knock(other)
+					if other != id and s.pos.distance_to(players[other].pos) < 2.4:
+						knock(other, true)
 		else:
 			for mate in players.values():
 				if mate.out > time and mate.pos.distance_to(s.pos) <= 2.5:
-					revive(mate)
+					revive(mate, id)
 			for trap in traps.duplicate():
 				if trap.expires < time:
 					traps.erase(trap)

@@ -1,6 +1,6 @@
 # Branch Rush
 
-Leap between branches, slide through hollow trunks and race your ghost in a first-person squirrel game. Or get up to eight friends together to gather acorns before winter.
+Leap between branches, slide through hollow trunks and race your ghost in a first-person squirrel game. Up to eight squirrels can team up for a Ring Rally or gather acorns before winter.
 
 ## Download and play
 
@@ -14,9 +14,17 @@ These standalone builds work without Steam or Godot. The Windows build is unsign
 
 ![A red squirrel in a teal scarf leaps across the forest canopy](assets/title.png)
 
+## Ring Rally
+
+Choose **Play with friends**. One player hosts a direct game and clicks **Mode** once from Co-op for **Rally · Sunbreak**. Keep clicking to try the other two trails. Everyone needs the same version.
+
+The crew has **90 seconds** to fly through every gold ring and get at least one squirrel across the finish. Any teammate can grab a missed ring. You can follow a friend through a turn without bumping into them. If rings are missing when you finish, you return to the approach to the first one the crew needs. Press **R** to retry a jump from the last checkpoint. The team clock keeps running.
+
 ## Time trials
 
 Select **Time trials** and choose a trail. The clock starts with your first movement or jump. Hold W and Shift together to build speed. Steer with the mouse and use A and D to correct your line. Leap near the last gold arrow with Space. A lower limb offers a way around some gaps. Five acorns give a burst of speed.
+
+Release Shift to turn more sharply while coasting. Jump at the lip for extra reach, then hold Shift as you land downhill to carry more speed. Gold rings give another burst. Earn a **trail crown** by collecting every ring, finishing within the gold time and avoiding resets in one run. Press **V** during play for a steady camera.
 
 | Trail | Length | Gold | Silver | Bronze |
 | --- | ---: | ---: | ---: | ---: |
@@ -32,8 +40,8 @@ Fill the Great Hollow before winter. A solo run takes 45 acorn points in ten min
 
 - **Backyard solo** lets you race your personal best with the house cat on or off.
 - **Co-op** supports up to eight squirrels. The host can choose Cat chase to add the house cat.
-- **Tag** needs at least two players. Everyone knows who the flying squirrel is.
-- **Saboteur** needs at least four players. A hidden flying squirrel wins by catching the whole crew at once or running out the clock. A majority vote against the correct squirrel wins the run for the crew.
+- **Tag** needs at least two players. The chaser is marked in red. Landing a pounce shortens the wait for the next one.
+- **Saboteur** needs at least four players. A hidden flying squirrel wins by catching the whole crew at once or running out the clock. The Saboteur can bank acorns to steal up to two stash points every 20 seconds. A correct majority vote wins the run for the crew. A wrong majority vote costs up to five points.
 
 ### Play with friends
 
@@ -68,9 +76,11 @@ godot --headless --import
 godot --headless -s tests/run.gd
 godot --headless -s tests/trials.gd
 godot --headless -s tests/multiplayer.gd
+godot --headless -s tests/rally.gd
+godot --headless -s tests/live.gd
 ```
 
-The multiplayer check uses four local peers and needs UDP port 27483 free.
+Run the network tests one at a time with UDP port 27483 free. They exercise four backyard peers, shared ring captures, and two complete game scenes playing a rally and rematch.
 
 To package all three desktop builds on Linux, install the Godot 4.5.2 export templates, Bash, zip and unzip. Run `scripts/package.sh` from the checkout. Set `GODOT` to the editor executable if it is outside your PATH. The ZIP files appear in `build/releases/`.
 

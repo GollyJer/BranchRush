@@ -183,16 +183,20 @@ func move(s, wish, slide, jump, glide, dt):
 		horizontal -= slope * (GRAVITY * dt / (1.0 + slope.length_squared()))
 		if wish.length_squared() > 0:
 			var turn = wish * maxf(speed, horizontal.length())
-			horizontal = horizontal.move_toward(turn, dt * (62 if racing else 25))
+			horizontal = horizontal.move_toward(turn, dt * (32 if racing else 25))
 		if racing:
 			horizontal = horizontal.move_toward(
 				Vector3.ZERO, maxf(0.0, horizontal.length() - 18.0) * 0.95 * dt
 			)
+		elif slope.length_squared() < 0.001:
+			horizontal = horizontal.move_toward(Vector3.ZERO, 1.6 * dt)
 		horizontal = horizontal.limit_length(31.0 if racing else speed * 2.9)
 	else:
 		var target = wish * speed
-		if not s.ground and wish != Vector3.ZERO:
-			target = wish * maxf(speed, horizontal.length())
+		if wish != Vector3.ZERO and horizontal.length() > speed:
+			# Running lets you carve while keeping the momentum from a slide.
+			var drag = 7.0 if s.ground else (2.0 if racing else 0.0)
+			target = wish * maxf(speed, horizontal.length() - drag * dt)
 		horizontal = horizontal.move_toward(
 			target, dt * (53 if s.ground else (32 if racing and wish != Vector3.ZERO else 10))
 		)
@@ -218,6 +222,11 @@ func move(s, wish, slide, jump, glide, dt):
 		s.ground = false
 		v.y = horizontal.dot(floor_info.slope)
 	if s.ground or (v.y <= 0 and next.y <= landing.y):
+		if racing and not s.ground and slide and v.y < -5.0:
+			var downhill = -horizontal.normalized().dot(landing.slope)
+			if downhill > 0.12:
+				var surge = minf(3.1, -v.y * downhill * 0.46)
+				v = (horizontal + horizontal.normalized() * surge).limit_length(32.0)
 		next.y = landing.y
 		v.y = 0
 		s.ground = true

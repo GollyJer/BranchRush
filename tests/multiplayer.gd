@@ -37,6 +37,10 @@ func check_session():
 	await create_timer(0.25).timeout
 	assert(started_count == 4)
 	var culprit = host.game.hunter
+	var scout = host.names.keys().filter(func(id): return id != culprit)[0]
+	host.game.deposit(scout, 5)
+	host.game.deposit(culprit, 1)
+	assert(host.game.stash == 2)
 	for client in peers.slice(1):
 		var own_role = culprit if client.multiplayer.get_unique_id() == culprit else 0
 		assert(client.game.hunter == own_role)
@@ -45,11 +49,13 @@ func check_session():
 	await create_timer(0.2).timeout
 	for client in peers.slice(1):
 		assert(client.game.vote_time > 0)
+		assert((client.game.siphon_ready > 0) == (client.multiplayer.get_unique_id() == culprit))
 		client.act("vote", culprit)
 	await create_timer(0.2).timeout
 	assert(finished_count == 4)
 	for peer in peers:
 		assert(peer.game.outcome == "Flying squirrel exposed!")
+		assert(peer.game.players[scout].banked == 3 and not peer.game.players[culprit].banked)
 	for client in peers.slice(1):
 		client.stop()
 		await create_timer(0.08).timeout

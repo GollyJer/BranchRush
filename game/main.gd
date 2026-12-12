@@ -32,14 +32,23 @@ var last_stash = 0
 var last_perks = [0, 0, 0]
 var dizzy = false
 var eye_height = EYE_HEIGHT
+var landing_dip = 0.0
+var lean = 0.0
+var steady = false
+var last_ground = true
+var last_cooldown = 0.0
+var last_trap = 0.0
+var last_vote = 0.0
 var time = 0.0
 
 
 func _ready():
 	config.load("user://records.cfg")
+	steady = config.get_value("settings", "steady", false)
 	muted = config.get_value("settings", "mute", false)
 	AudioServer.set_bus_mute(0, muted)
 	add_child(sounds)
+	net.name = "Network"
 	net.course = course
 	net.lobby_changed.connect(lobby)
 	net.disconnected.connect(failed)
@@ -97,6 +106,7 @@ func race(level):
 	var g = Trial.new(level)
 	net.game = g
 	g.previous_best = record(g.mode, 1)
+	g.ring_best = config.get_value("rings", g.mode, 0)
 	g.best_splits = config.get_value("splits", g.mode, [])
 	var file = FileAccess.open("user://trail%d.ghost" % level, FileAccess.READ)
 	if file and file.get_double() == g.previous_best:
@@ -121,6 +131,8 @@ func retry():
 
 func recenter():
 	jumping = false
+	lean = 0
+	landing_dip = 0
 	yaw = 0
 	pitch = -0.29
 	camera.fov = 76
@@ -131,17 +143,32 @@ func race_step(g, cmd, dt):
 	var falls = g.falls
 	var checkpoint = g.checkpoint
 	var count = g.collected.size()
+	var rings = g.caught.size()
 	var ground = g.players[1].ground
 	g.tick(cmd, dt)
+	if g.caught.size() > rings:
+		sounds.play("ring", -8)
+		if net.rally.active:
+			net.rally.collect(g.caught.keys().back())
+	if net.rally.active and g.outcome:
+		g.outcome = ""
+		net.rally.collect(-1)
+		net.rally.regroup()
+		recenter()
+		return
 	if g.falls != falls:
 		recenter()
 		sounds.play("ouch")
 	elif g.outcome:
 		new_best = not g.previous_best or g.time < g.previous_best
+		if g.earned_crown():
+			config.set_value("crowns", g.mode, true)
+		if rings > g.ring_best:
+			g.ring_best = rings
+			config.set_value("rings", g.mode, rings)
 		if new_best:
 			config.set_value("best", g.mode + "1", g.time)
 			config.set_value("splits", g.mode, g.splits.duplicate())
-			config.save("user://records.cfg")
 			g.best_splits = g.splits.duplicate()
 			g.previous_best = g.time
 			g.ghost = g.samples.duplicate()
@@ -149,16 +176,18 @@ func race_step(g, cmd, dt):
 			if file:
 				file.store_double(g.time)
 				file.store_var(g.ghost)
+		config.save("user://records.cfg")
 		sounds.play("win")
 		ui.show_page("end")
-	elif ground and not g.players[1].ground and g.players[1].vel.y > 7:
+		return
+	if ground and not g.players[1].ground and g.players[1].vel.y > 7:
 		sounds.play("jump", -12)
-	elif g.checkpoint != checkpoint:
+	if g.checkpoint != checkpoint:
 		sounds.play("bank", -13)
-	elif count != g.collected.size():
-		sounds.play("perk" if not g.streak else "pickup", -12)
-	elif not ground and g.players[1].ground:
-		sounds.play("land", -8)
+	if count < g.collected.size():
+		sounds.play("perk" if not g.streak else "pickup", -12, 1.0 + 0.12 * g.streak)
+	if not ground and g.players[1].ground and falls == g.falls:
+		land()
 
 
 func solo(with_cat):
@@ -206,23 +235,33 @@ func return_lobby():
 
 func lobby():
 	clear_forest()
+	yard.hide()
 	online = true
 	clear_actors()
 	ui.show_page("lobby")
 
 
 func start_run():
-	yard.show()
+	clear_forest()
 	clear_actors()
 	var g = net.game
-	for id in g.players:
+	if net.rally.active:
+		yard.hide()
+		forest = Forest.new()
+		add_child(forest)
+		camera.environment = forest.setup(g)
+		retry()
+	else:
+		yard.show()
+	for id in net.names:
 		if id == multiplayer.get_unique_id():
 			continue
 		var squirrel = Critter.new()
 		add_child(squirrel)
-		var s = g.players[id]
-		squirrel.setup(s.slot)
+		var s = g.players[1 if forest else id]
+		squirrel.setup(net.names.keys().find(id) if forest else s.slot)
 		squirrel.position = s.pos
+		squirrel.visible = not forest
 		actors[id] = squirrel
 		var tag = Label3D.new()
 		tag.text = net.names[id]
@@ -233,12 +272,20 @@ func start_run():
 		tag.pixel_size = 0.008
 		tag.position.y = 2.94
 		squirrel.add_child(tag)
+	if forest:
+		return
 	if g.mode == "Cat chase":
 		cat = Critter.new()
 		add_child(cat)
 		cat.setup(1, true)
 		cat.position = g.cat
 	last_bag = 0
+	last_ground = true
+	last_cooldown = 0
+	last_trap = 0
+	last_vote = 0
+	lean = 0
+	landing_dip = 0
 	last_stash = 0
 	last_perks = [0, 0, 0]
 	dizzy = false
@@ -255,6 +302,10 @@ func start_run():
 
 func finish():
 	var g = net.game
+	if net.rally.active:
+		sounds.play("win" if g.outcome == "Crew victory!" else "ouch")
+		ui.show_page("end")
+		return
 	var best = record(g.mode, g.starting_count)
 	var eligible = (
 		g.outcome == "Winter stash full!" and not g.hunter and g.players.size() == g.starting_count
@@ -280,6 +331,15 @@ func _notification(what):
 
 func _unhandled_input(event):
 	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_T and forest and not net.rally.active and ui.screen == "end":
+			retry()
+			return
+		if event.keycode == KEY_V and ui.screen == "run":
+			steady = not steady
+			config.set_value("settings", "steady", steady)
+			config.save("user://records.cfg")
+			ui.toast("Steady camera" if steady else "Dynamic camera")
+			return
 		if event.keycode == KEY_F11:
 			var win = get_window()
 			win.mode = (
@@ -308,7 +368,8 @@ func _unhandled_input(event):
 				net.game.respawn(net.game.started)
 				recenter()
 			KEY_T:
-				retry()
+				if not net.rally.active:
+					retry()
 			KEY_SPACE:
 				jumping = true
 		return
@@ -358,6 +419,16 @@ func _physics_process(dt):
 	var g = net.game
 	if not g or g.outcome:
 		return
+	if net.rally.active:
+		var last = ceili(-net.rally.elapsed)
+		net.rally.tick(dt)
+		if g.outcome:
+			return
+		if ceili(-net.rally.elapsed) < last and last > 0:
+			sounds.play("click" if last > 1 else "bank")
+		if net.rally.elapsed < 0 or ui.screen != "run":
+			jumping = false
+			return
 	var cmd = Run.EMPTY.duplicate()
 	if ui.screen == "run":
 		var x = key(KEY_D, KEY_RIGHT) - key(KEY_A, KEY_LEFT)
@@ -366,8 +437,6 @@ func _physics_process(dt):
 		cmd.slide = bool(key(KEY_CTRL, KEY_SHIFT))
 		cmd.jump = jumping
 		cmd.hold = Input.is_key_pressed(KEY_SPACE)
-		if jumping and not forest and g.players[multiplayer.get_unique_id()].ground:
-			sounds.play("jump")
 	elif net.names.size() == 1:
 		return
 	jumping = false
@@ -378,7 +447,7 @@ func _physics_process(dt):
 
 
 func follow(dt):
-	var s = net.game.players[multiplayer.get_unique_id()]
+	var s = net.game.players[1 if forest else multiplayer.get_unique_id()]
 	landing.visible = not s.ground and s.climb < 0
 	if landing.visible:
 		var below = net.game.course.surface(s.pos)
@@ -388,18 +457,45 @@ func follow(dt):
 	# Smooth the crouch without trailing behind the player or inheriting animation bob.
 	var crouch = s.ground and s.slide and s.climb < 0
 	eye_height = lerpf(eye_height, SLIDE_HEIGHT if crouch else EYE_HEIGHT, 1 - exp(-16 * dt))
-	camera.position = s.pos + Vector3.UP * eye_height
+	landing_dip *= exp(-dt * 16)
+	var sideways = s.vel.rotated(Vector3.UP, -yaw).x
+	var target = clampf(sideways * 0.0024, -0.036, 0.036) if s.slide else 0.0
+	lean = lerpf(lean, target, 1 - exp(-dt * 7))
+	camera.position = s.pos + Vector3.UP * (eye_height - (0.0 if steady else landing_dip))
 	var look_back = PI if Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) else 0.0
-	camera.rotation = Vector3(pitch, yaw + look_back, 0)
+	camera.rotation = Vector3(pitch, yaw + look_back, 0.0 if steady else lean)
+
+
+func land():
+	landing_dip = 0.13
+	sounds.play("land", -8)
 
 
 func feedback(s, g):
+	if not last_ground and s.ground:
+		land()
+	if s.cooldown > last_cooldown:
+		sounds.play("pounce")
+	elif last_ground and not s.ground and s.vel.y > 4:
+		sounds.play("bounce" if s.vel.y > 24 else "jump")
+	if s.trap_ready > last_trap:
+		sounds.play("trap")
+	if g.vote_time > last_vote:
+		sounds.play("bell")
+	if dizzy and s.out <= g.time:
+		sounds.play("perk")
+	last_ground = s.ground
+	last_cooldown = s.cooldown
+	last_trap = s.trap_ready
+	last_vote = g.vote_time
 	if s.out > g.time and not dizzy:
 		sounds.play("ouch")
 	elif last_stash < g.stash:
 		sounds.play("bank")
 	elif last_bag < s.bag.size():
-		sounds.play("pickup")
+		sounds.play("pickup", -9, 1.0 + 0.065 * s.bag.size())
+	elif last_bag > s.bag.size() and s.out <= g.time:
+		sounds.play("throw", -11)
 	elif last_perks != s.perks:
 		sounds.play("perk")
 		ui.toast("Perk upgraded!")
@@ -412,18 +508,25 @@ func feedback(s, g):
 func _process(dt):
 	time += dt
 	var g = net.game
-	sounds.set_wind(g.speed if forest and ui.screen == "run" else 0.0, dt)
+	var wind = 0.0
+	if g and not g.outcome and ui.screen == "run":
+		wind = g.speed if forest else g.players[multiplayer.get_unique_id()].vel.length()
+	sounds.set_wind(wind, dt)
 	if not g:
 		return
 	if g.outcome or (ui.screen != "run" and net.names.size() == 1):
 		return
 	if forest:
 		forest.animate(dt)
+		if net.rally.active:
+			show_crew(dt, g.players[1].pos)
 		var fov = 76 + g.speed * 0.26 + (3.5 if g.time < g.boost_end else 0)
-		camera.fov = lerpf(camera.fov, fov, 1 - exp(-dt * 5))
+		camera.fov = lerpf(camera.fov, 76.0 if steady else fov, 1 - exp(-dt * 5))
 		follow(dt)
 		return
 	yard.animate(dt, g)
+	var zoom = 0.0 if steady else clampf((wind - 10) * 0.38, 0, 8)
+	camera.fov = lerpf(camera.fov, 70.0 + zoom, 1 - exp(-dt * 5))
 	feedback(g.players[multiplayer.get_unique_id()], g)
 	for id in actors.keys():
 		var actor = actors[id]
@@ -441,6 +544,9 @@ func _process(dt):
 		var tag = actor.get_node("Nameplate")
 		tag.text = net.names[id] + ("  •  Help!" if s.out > g.time else "")
 		tag.modulate = Color("ff9776") if s.out > g.time else Color.WHITE
+		if g.mode == "Tag" and id == g.hunter:
+			tag.text = "CHASER  •  " + net.names[id]
+			tag.modulate = Color("ff6555")
 	if cat:
 		var delta = g.cat - cat.position
 		if delta.length() > 0.05:
@@ -448,3 +554,27 @@ func _process(dt):
 		cat.position = cat.position.lerp(g.cat, 1 - exp(-20 * dt))
 		cat.animate(dt, delta.length() * 15)
 	follow(dt)
+
+
+func show_crew(dt, here):
+	for id in actors.keys():
+		var actor = actors[id]
+		if not net.names.has(id):
+			actors.erase(id)
+			actor.queue_free()
+			continue
+		var target = net.rally.poses.get(id, here)
+		var delta = target - actor.position
+		if delta.length() > 7:
+			actor.position = target
+		else:
+			actor.position = actor.position.lerp(target, 1 - exp(-dt * 19))
+		var distance = actor.position.distance_to(here)
+		actor.visible = distance > 2.8 and distance < 66
+		if actor.visible:
+			actor.rotation.y = (
+				lerp_angle(actor.rotation.y, atan2(-delta.x, -delta.z), minf(1, dt * 9))
+				if delta.length() > 0.15
+				else actor.rotation.y
+			)
+			actor.animate(dt, delta.length() * 12)

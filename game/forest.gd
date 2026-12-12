@@ -18,6 +18,7 @@ var wood
 var leaves
 var props
 var nuts = []
+var hoops = []
 var phantom
 var sparks = []
 var clock = 0.0
@@ -149,6 +150,12 @@ func setup(g):
 			var chunk = instance(mesh)
 			chunk.visibility_range_end = 145
 			chunk.visibility_range_end_margin = 10
+	var hoop_mesh = make_hoop(g.RING_RADIUS)
+	for p in g.rings:
+		var hoop = instance(hoop_mesh, p)
+		hoop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		hoop.visibility_range_end = 84
+		hoops.append(hoop)
 	var nut_mesh = seed_mesh()
 	for p in g.course.food:
 		var nut = instance(nut_mesh, p)
@@ -390,6 +397,25 @@ func gate(p, width, finish):
 			props.tri(a, b, (a + b) * 0.5 - Vector3.UP, Color("ffcb34") if i % 2 else Color("26dabe"))
 
 
+func make_hoop(radius):
+	var m = Model.new()
+	for i in 64:
+		var a = TAU * i / 64
+		var n = Vector3(cos(a), sin(a), 0)
+		var b = Vector3(cos(a + TAU / 64), sin(a + TAU / 64), 0)
+		var taper = 0.075 if i % 16 in [0, 1, 14, 15] else 0.052
+		m.rod(n * radius, b * radius, taper, taper, Color("ffcc37"), 6, false)
+		m.rod(n * (radius + 0.16), b * (radius + 0.16), 0.018, 0.018, Color("ffe584"), 4, false)
+		if i % 16 == 0:
+			var tangent = n.cross(Vector3.BACK) * 0.135
+			var p = n * (radius + 0.08)
+			m.quad(p + tangent, p + n * 0.29, p - tangent, p - n * 0.24, Color("ffffd6"))
+	var mesh = m.finish()
+	var mat = mesh.surface_get_material(0)
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	return mesh
+
+
 func seed_mesh():
 	var m = Model.new()
 	m.ball(Vector3.ZERO, Vector3(0.41, 0.55, 0.41), Color("ffb128"), 18)
@@ -411,6 +437,10 @@ func seed_mesh():
 func animate(dt):
 	clock += dt
 	var player = trial.players[1]
+	for i in hoops.size():
+		var hoop = hoops[i]
+		hoop.visible = not trial.caught.has(i)
+		hoop.rotation.z = clock * 0.45 + i
 	var camera = get_viewport().get_camera_3d()
 	if camera:
 		reach = move_toward(reach, 0.0 if player.ground else 1.0, dt * 6.5)
