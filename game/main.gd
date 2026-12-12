@@ -17,6 +17,7 @@ var yard = Yard.new()
 
 var net = preload("res://game/network.gd").new()
 var ui = preload("res://game/interface.gd").new()
+var touch = preload("res://game/touch.gd").new()
 var sounds = preload("res://game/sounds.gd").new()
 var actors = {}
 var cat
@@ -43,6 +44,7 @@ var time = 0.0
 
 
 func _ready():
+	touch.main = self
 	config.load("user://records.cfg")
 	steady = config.get_value("settings", "steady", false)
 	muted = config.get_value("settings", "mute", false)
@@ -121,6 +123,7 @@ func race(level):
 
 func retry():
 	net.game.reset()
+	touch.sliding = true
 	new_best = false
 	eye_height = EYE_HEIGHT
 	ui.show_page("run")
@@ -242,6 +245,7 @@ func lobby():
 
 
 func start_run():
+	touch.sliding = false
 	clear_forest()
 	clear_actors()
 	var g = net.game
@@ -319,6 +323,16 @@ func finish():
 
 
 func _notification(what):
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_instance_valid(ui):
+		if ui.screen == "home":
+			get_tree().quit()
+		elif ui.screen in ["run", "pause", "controls"]:
+			ui.show_page("run" if ui.screen == "pause" else "pause")
+		else:
+			home()
+		return
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_instance_valid(touch) and touch.main:
+		touch.reset()
 	if (
 		what == NOTIFICATION_APPLICATION_FOCUS_OUT
 		and is_instance_valid(ui)
@@ -329,16 +343,30 @@ func _notification(what):
 		ui.show_page("pause")
 
 
+func toggle_steady():
+	steady = not steady
+	config.set_value("settings", "steady", steady)
+	config.save("user://records.cfg")
+	ui.toast("Steady camera" if steady else "Dynamic camera")
+	if ui.screen == "pause":
+		ui.show_page("pause")
+
+
+func _input(event):
+	if not touch.enabled or ui.screen != "run" or not net.game:
+		return
+	if event is InputEventScreenTouch or event is InputEventScreenDrag:
+		touch.handle(event, ui.size)
+		get_viewport().set_input_as_handled()
+
+
 func _unhandled_input(event):
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_T and forest and not net.rally.active and ui.screen == "end":
 			retry()
 			return
 		if event.keycode == KEY_V and ui.screen == "run":
-			steady = not steady
-			config.set_value("settings", "steady", steady)
-			config.save("user://records.cfg")
-			ui.toast("Steady camera" if steady else "Dynamic camera")
+			toggle_steady()
 			return
 		if event.keycode == KEY_F11:
 			var win = get_window()
@@ -361,6 +389,8 @@ func _unhandled_input(event):
 					home()
 			return
 	if ui.screen != "run" or not net.game:
+		return
+	if touch.enabled and event is InputEventMouse:
 		return
 	if forest and event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
@@ -402,13 +432,18 @@ func _unhandled_input(event):
 				if index < g.players.size():
 					net.act("vote", g.players.keys()[index])
 			elif index < 3:
-				var s = g.players[multiplayer.get_unique_id()]
-				if s.perks[index] == 3:
-					ui.toast("Perk at maximum")
-				elif s.points < g.cost(s, index):
-					ui.toast("Bank acorns to earn more perk points")
-				else:
-					net.act("upgrade", index)
+				buy_perk(index)
+
+
+func buy_perk(index):
+	var g = net.game
+	var s = g.players[multiplayer.get_unique_id()]
+	if s.perks[index] == 3:
+		ui.toast("Perk at maximum")
+	elif s.points < g.cost(s, index):
+		ui.toast("Bank acorns to earn more perk points")
+	else:
+		net.act("upgrade", index)
 
 
 func key(a, b):
@@ -437,6 +472,11 @@ func _physics_process(dt):
 		cmd.slide = bool(key(KEY_CTRL, KEY_SHIFT))
 		cmd.jump = jumping
 		cmd.hold = Input.is_key_pressed(KEY_SPACE)
+		if touch.enabled:
+			if touch.axis != Vector2.ZERO:
+				cmd.wish = Vector3(touch.axis.x, 0, touch.axis.y).rotated(Vector3.UP, yaw)
+			cmd.hold = cmd.hold or touch.jump_id >= 0
+			cmd.slide = cmd.slide or (touch.sliding and cmd.wish != Vector3.ZERO)
 	elif net.names.size() == 1:
 		return
 	jumping = false
@@ -462,7 +502,7 @@ func follow(dt):
 	var target = clampf(sideways * 0.0024, -0.036, 0.036) if s.slide else 0.0
 	lean = lerpf(lean, target, 1 - exp(-dt * 7))
 	camera.position = s.pos + Vector3.UP * (eye_height - (0.0 if steady else landing_dip))
-	var look_back = PI if Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) else 0.0
+	var look_back = PI if not touch.enabled and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) else 0.0
 	camera.rotation = Vector3(pitch, yaw + look_back, 0.0 if steady else lean)
 
 

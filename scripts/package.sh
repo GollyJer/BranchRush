@@ -17,7 +17,7 @@ check() {
 }
 
 check "$godot" --headless --import
-for test in run trials multiplayer rally live; do
+for test in run trials multiplayer rally live touch; do
     check timeout 45 "$godot" --headless -s "tests/$test.gd"
     grep -q 'passed' "$stage/log"
 done

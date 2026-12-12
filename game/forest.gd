@@ -82,7 +82,7 @@ func setup(g):
 	sun.rotation_degrees = Vector3(-39, -47, 0)
 	sun.light_color = Color(LIGHT[g.index])
 	sun.light_energy = 0.94
-	sun.shadow_enabled = true
+	sun.shadow_enabled = not OS.has_feature("mobile")
 	sun.directional_shadow_max_distance = 58
 	sun.shadow_bias = 0.08
 	add_child(sun)
@@ -129,13 +129,13 @@ func setup(g):
 				stick(base, tip, 0.94, 0.16)
 				spray(tip, 3.6)
 				spray(base + Vector3(side * 1.7, 0.32, 0), 1.4)
-			for j in 5:
+			for j in (3 if OS.has_feature("mobile") else 5):
 				var dir = side if j % 2 == 0 else -side
 				var x = dir * (rng.randf_range(12, 19) if j == 0 else rng.randf_range(21, 65))
 				var root = p + Vector3(x, rng.randf_range(-5, 5), rng.randf_range(-7, 7))
 				tree(root, -dir, j == 0, p)
 			# A second layer of crowns keeps the forest floor out of view.
-			for j in 5:
+			for j in (3 if OS.has_feature("mobile") else 5):
 				spray(
 					(
 						p
@@ -148,7 +148,7 @@ func setup(g):
 				)
 		for mesh in [wood.commit(), leaves.commit(), props.finish()]:
 			var chunk = instance(mesh)
-			chunk.visibility_range_end = 145
+			chunk.visibility_range_end = 123 if OS.has_feature("mobile") else 145
 			chunk.visibility_range_end_margin = 10
 	var hoop_mesh = make_hoop(g.RING_RADIUS)
 	for p in g.rings:
@@ -165,7 +165,7 @@ func setup(g):
 	var flake = Model.new()
 	flake.leaf(Vector3.ZERO, 0.12, Color("ffcc55"), 0)
 	var flake_mesh = flake.finish()
-	for i in 86:
+	for i in (42 if OS.has_feature("mobile") else 86):
 		var mote = instance(flake_mesh)
 		mote.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		sparks.append(mote)

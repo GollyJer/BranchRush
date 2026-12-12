@@ -21,6 +21,9 @@ var cat_enabled = false
 var mode_index = 0
 var address = "127.0.0.1"
 var panel
+var mobile: bool:
+	get:
+		return main.touch.enabled
 
 
 func setup(root):
@@ -118,7 +121,10 @@ func field(value, placeholder, y, on_change):
 
 func show_page(page):
 	screen = page
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if page == "run" else Input.MOUSE_MODE_VISIBLE
+	main.touch.reset()
+	Input.mouse_mode = (
+		Input.MOUSE_MODE_CAPTURED if page == "run" and not mobile else Input.MOUSE_MODE_VISIBLE
+	)
 	if canvas:
 		remove_child(canvas)
 		canvas.queue_free()
@@ -165,7 +171,7 @@ func show_page(page):
 		label("%d / %d rings    •    Resets  %d" % [g.caught.size(), g.rings.size(), g.falls], 278, 20)
 		label("Crown    Gold + every ring + no resets", 310, 17, GOLD)
 		label("Gold   %ds     Silver   %ds     Bronze   %ds" % Trial.MEDALS[g.index], 339, 17)
-		button("Race your ghost    [T]", 385, main.retry, GOLD)
+		button("Race your ghost" if mobile else "Race your ghost    [T]", 385, main.retry, GOLD)
 		button(
 			"Next trail" if g.index < 2 else "Choose trail",
 			462,
@@ -184,7 +190,11 @@ func show_page(page):
 				19
 			)
 			label(
-				"WASD   Run      Mouse   Steer\nShift   Slide      Space   Jump\nR   Checkpoint      T   Restart",
+				(
+					"Left stick to run   •   Swipe to look\nTap Jump at the last arrow\nTap Slide to change stance"
+					if mobile
+					else "WASD   Run      Mouse   Steer\nShift   Slide      Space   Jump\nR   Checkpoint      T   Restart"
+				),
 				292,
 				20,
 				GOLD
@@ -304,6 +314,12 @@ func show_page(page):
 					"R   Return to checkpoint",
 					"T   Restart the clock and run"
 				]
+				if mobile:
+					lines[0] = "Left stick to run. Swipe to look."
+					lines[1] = "Tap Slide to switch stance."
+					lines[2] = "Tap Jump at the last gold mark."
+					lines[6] = "Reset returns to your checkpoint."
+					lines[7] = "Pause to restart the clock and run."
 				lines[3] = "Fly through gold rings for a boost."
 				if net.rally.active:
 					lines[4] = "Collect every ring together in 90 seconds."
@@ -324,9 +340,18 @@ func show_page(page):
 				"Ctrl / Shift    Slide     •     Space    Jump",
 				"Q    Quick turn     •     Right click    Look back",
 				"E    Throw     •     1 / 2 / 3    Buy perks",
-				"B    Ring the bell at home to start a vote",
+				"Tap Bell to call a vote" if mobile else "B    Ring the bell at home to start a vote",
 				"Esc   Menu    •    M   Sound    •    F11   Fullscreen"
 			]
+			if mobile:
+				lines = [
+					"Left stick to move   •   Swipe to look",
+					"Tap Slide to toggle   •   Tap Jump to leap",
+					"Turn spins you around",
+					"Tap Throw to toss an acorn",
+					"Tap a perk at the bottom to buy it",
+					"Tap Bell at home to call a vote"
+				]
 			for i in lines.size():
 				label(lines[i], 191 + i * 35, 17, GOLD)
 			label(
@@ -338,7 +363,18 @@ func show_page(page):
 				back = show_page.bind("pause")
 		"pause":
 			heading("Paused" if net.names.size() == 1 and not net.rally.active else "Run in progress")
-			label("V in game    •    Steady camera " + ("on" if main.steady else "off"), 102, 18)
+			if mobile:
+				button(
+					"Steady camera  " + ("on" if main.steady else "off"),
+					93,
+					main.toggle_steady,
+					TEAL,
+					42,
+					356,
+					48
+				)
+			else:
+				label("V in game    •    Steady camera " + ("on" if main.steady else "off"), 102, 18)
 			button("Resume", 165, show_page.bind("run"), GOLD)
 			button("How to play", 243, show_page.bind("controls"))
 			button("Sound  " + ("off" if main.muted else "on"), 321, toggle_audio)
@@ -462,6 +498,8 @@ func _draw():
 			trail_hud(net.game)
 		else:
 			hud(net.game)
+		if mobile:
+			main.touch.draw(self)
 	elif net.game:
 		draw_rect(Rect2(Vector2.ZERO, size), Color("23193480"))
 	if Time.get_ticks_msec() < expires:
@@ -488,15 +526,23 @@ func hud(g):
 		status = "Dizzy!   %ds" % ceili(s.out - g.time)
 	elif chaser:
 		status = "Chaser    •    %d carried" % s.bag.size()
-	card(Rect2(24, bottom - 86, 276, 86))
-	text_at(status, 42, bottom - 52, 23, GOLD)
-	text_at("%d m/s    •    %d perk points" % [s.vel.length(), s.points], 42, bottom - 20, 18)
-	card(Rect2(size.x - 400, bottom - 61, 376, 61))
+	var status_y = 211 if mobile else bottom
+	card(Rect2(24, status_y - 86, 276, 86))
+	text_at(status, 42, status_y - 52, 23, GOLD)
+	text_at("%d m/s    •    %d perk points" % [s.vel.length(), s.points], 42, status_y - 20, 18)
+	card(Rect2(mid - 192, bottom - 74, 384, 74) if mobile else Rect2(size.x - 400, bottom - 61, 376, 61))
 	for i in 3:
 		var title = ["Speed", "Jump", "Traps" if chaser else "Carry"][i]
 		var price = g.cost(s, i)
-		var x = size.x - 391 + i * 121
-		text_at("%d  %s" % [i + 1, title], x, bottom - 35, 18, PAPER, 116)
+		var x = mid - 186 + i * 128 if mobile else size.x - 391 + i * 121
+		text_at(
+			title if mobile else "%d  %s" % [i + 1, title],
+			x,
+			bottom - (42 if mobile else 35),
+			18,
+			PAPER,
+			116
+		)
 		text_at(
 			"MAX" if s.perks[i] == 3 else "%d pts" % price,
 			x,
@@ -516,36 +562,55 @@ func hud(g):
 		elif g.mode == "Cat chase":
 			tip = "Fill the stash and stay ahead of the cat!"
 	elif g.time < 18:
-		tip = "Hold Ctrl to slide downhill   •   Space to jump   •   Q to turn"
+		tip = (
+			"Swipe to look   •   Tap Slide to tuck   •   Tap Turn to reverse"
+			if mobile
+			else "Hold Ctrl to slide downhill   •   Space to jump   •   Q to turn"
+		)
 	elif s.bag.size() == g.capacity(s):
-		tip = "Full paws! Return to the teal ring or press E to throw"
+		tip = (
+			"Full paws! Return to the teal ring or tap Throw"
+			if mobile
+			else "Full paws! Return to the teal ring or press E to throw"
+		)
 	elif s.pos.y < 1:
 		tip = "Bounce on a mushroom or run into a trunk to climb"
 	elif g.mode == "Saboteur" and s.pos.distance_to(g.HOME) < 6 and g.time >= g.bell_ready:
-		tip = "B    Ring the bell to call a vote"
+		tip = "Tap Bell to call a vote" if mobile else "B    Ring the bell to call a vote"
 	if chaser:
 		tip = (
-			"Hold Space to glide   •   Click to pounce %s   •   F trap %s"
+			(
+				"Hold Jump to glide   •   Pounce %s   •   Trap %s"
+				if mobile
+				else "Hold Space to glide   •   Click to pounce %s   •   F trap %s"
+			)
 			% [cooldown(s.cooldown - g.time), cooldown(s.trap_ready - g.time)]
 		)
 		if g.mode == "Saboteur":
-			card(Rect2(24, 124, 276, 44))
+			card(Rect2(24, 223 if mobile else 124, 276, 44))
 			var action = (
 				"Bank to steal up to 2"
 				if g.time >= g.siphon_ready
 				else "Steal again in %ds" % ceili(g.siphon_ready - g.time)
 			)
-			text_at(action, 24, 153, 18, GOLD, 276)
+			text_at(action, 24, 252 if mobile else 153, 18, GOLD, 276)
 	if g.mode == "Cat chase" and g.cat.distance_to(s.pos) < 12:
-		tip = "Cat close by!   •   Hold right click to look back"
+		tip = (
+			"Cat close by!   •   Tap Turn to reverse"
+			if mobile
+			else "Cat close by!   •   Hold right click to look back"
+		)
 	if not chaser and s.bag.any(g.golden):
-		text_at("Golden acorn   +3", 40, bottom - 102, 17, INK)
+		text_at("Golden acorn   +3", 40, 241 if mobile else bottom - 102, 17, INK)
 	if g.notice_until > g.time:
 		tip = g.notice
 	if s.out > g.time:
 		tip = "A teammate can tag you or bank a golden acorn"
 	if g.vote_time > g.time:
 		draw_vote(g)
+	elif tip and mobile:
+		card(Rect2(mid - 280, 100, 560, 43))
+		text_at(tip, mid - 280, 128, 18, PAPER, 560)
 	elif tip:
 		card(Rect2(mid - 320, bottom - 153, 640, 43))
 		text_at(tip, mid - 320, bottom - 125, 19, PAPER, 640)
@@ -558,15 +623,25 @@ func cooldown(seconds):
 func draw_vote(g):
 	var vote_cast = g.votes.get(multiplayer.get_unique_id(), 0)
 	var x = size.x / 2 - 183
-	card(Rect2(x, 100, 366, 75 + g.players.size() * 28))
-	text_at("Vote with number keys   %ds" % ceili(g.vote_time - g.time), x, 130, 20, GOLD, 366)
+	card(Rect2(x, 100, 366, 75 + g.players.size() * (52 if mobile else 28)))
+	text_at(
+		(
+			("Tap a name to vote   %ds" if mobile else "Vote with number keys   %ds")
+			% ceili(g.vote_time - g.time)
+		),
+		x,
+		130,
+		20,
+		GOLD,
+		366
+	)
 	var i = 0
 	for id in g.players:
 		i += 1
 		text_at(
 			"%d    %s%s" % [i, net.names[id], "    (your vote)" if id == vote_cast else ""],
 			x + 26,
-			143 + i * 28,
+			131 + i * 52 if mobile else 143 + i * 28,
 			18
 		)
 
@@ -674,6 +749,8 @@ func trail_hud(g):
 				draw_circle(p, 5, Color(Critter.SCARVES[net.names.keys().find(id)]))
 	draw_circle(start + Vector2(416 * t, 0), 8, mint, true, -1, true)
 	if rally.active and rally.elapsed < 0:
+		if mobile:
+			bottom -= 136
 		card(Rect2(mid - 300, bottom - 174, 600, 120))
 		text_at(
 			"Waiting for crew" if rally.waiting else str(ceili(-rally.elapsed)),
@@ -687,7 +764,11 @@ func trail_hud(g):
 			"Get every ring as a team. One squirrel must finish.", mid - 300, bottom - 91, 19, PAPER, 600
 		)
 		text_at(
-			"Hold W + Shift     •     Mouse to steer     •     Space to jump",
+			(
+				"Left stick to run    •    Swipe to look    •    Tap Jump"
+				if mobile
+				else "Hold W + Shift     •     Mouse to steer     •     Space to jump"
+			),
 			mid - 300,
 			bottom - 66,
 			16,
@@ -696,6 +777,8 @@ func trail_hud(g):
 		)
 		return
 	if not g.started and not rally.active:
+		if mobile:
+			bottom -= 136
 		card(Rect2(mid - 337, bottom - 144, 674, 98))
 		text_at(
 			"Move to start    •    Gold under %d seconds" % Trial.MEDALS[g.index][0],
@@ -706,7 +789,11 @@ func trail_hud(g):
 			674
 		)
 		text_at(
-			"WASD  Run     Mouse  Steer     Shift  Slide     Space  Jump     Esc  Help",
+			(
+				"Left stick to run    •    Swipe to look    •    Tap Jump"
+				if mobile
+				else "WASD  Run     Mouse  Steer     Shift  Slide     Space  Jump     Esc  Help"
+			),
 			mid - 337,
 			bottom - 69,
 			18,
@@ -723,11 +810,11 @@ func trail_hud(g):
 		cue = "Lower limb on the " + ("left" if g.fork_side < 0 else "right")
 	elif section.gap and gap > 0 and gap < maxf(16, g.speed * 0.86) and player.ground:
 		var window = minf(maxf(4, g.speed * 0.44), maxf(5, g.speed * 0.80 - section.gap + 3))
-		cue = "Space   •   Jump" if gap < window else "Gap ahead"
+		cue = ("Tap Jump" if mobile else "Space   •   Jump") if gap < window else "Gap ahead"
 		if gap <= 3.5:
 			cue = "Jump now!"
 	elif g.speed < 14 and player.ground and not player.slide:
-		cue = "Hold Shift to slide"
+		cue = "Tap Slide" if mobile else "Hold Shift to slide"
 	elif g.time < g.ring_flash:
 		cue = "Ring boost!"
 	elif g.time < g.pop_until:

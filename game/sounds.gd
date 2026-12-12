@@ -136,10 +136,12 @@ func noise(length, landing):
 			sample *= 0.7 + 0.2 * sin(t * TAU / length * 3) + 0.09 * sin(t * TAU / length * 7)
 			sample *= clampf(minf(t, length - t) * 65, 0, 1)
 		data.encode_s16(i * 2, int(26000 * clampf(sample, -1, 1)))
-	clip.data = data
 	if not landing:
 		clip.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		clip.loop_end = count
+		# Keep silence beyond the loop for the mixer when resampling at changing speeds.
+		data.resize((count + 2048) * 2)
+	clip.data = data
 	return clip
 
 

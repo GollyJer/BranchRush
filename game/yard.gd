@@ -53,7 +53,7 @@ func setup(course):
 	sun.rotation_degrees = Vector3(-52, -32, 0)
 	sun.light_energy = 0.32
 	sun.light_color = Color("fff2db")
-	sun.shadow_enabled = true
+	sun.shadow_enabled = not OS.has_feature("mobile")
 	sun.directional_shadow_max_distance = 65
 	sun.shadow_bias = 0.06
 	add_child(sun)

@@ -6,6 +6,7 @@ Leap between branches, slide through hollow trunks and race your ghost in a firs
 
 | Download | After downloading |
 | --- | --- |
+| [Android · 64-bit](https://github.com/GollyJer/BranchRush/releases/download/v0.2.0/BranchRush-Android.apk) | Open the signed APK on Android 7 or newer and tap **Install**. If prompted, allow installs from the app you used to open the APK. |
 | [Windows · 64-bit](https://github.com/GollyJer/BranchRush/releases/latest/download/BranchRush-Windows.zip) | Right-click the ZIP, choose **Extract All**, then open `BranchRush.exe`. |
 | [macOS · Apple silicon and Intel](https://github.com/GollyJer/BranchRush/releases/latest/download/BranchRush-macOS.zip) | Unzip and open **Branch Rush.app**. |
 | [Linux · x86-64](https://github.com/GollyJer/BranchRush/releases/latest/download/BranchRush-Linux.zip) | Extract the ZIP and run `./BranchRush.x86_64` in the extracted directory. |
@@ -13,6 +14,12 @@ Leap between branches, slide through hollow trunks and race your ghost in a firs
 These standalone builds work without Steam or Godot. The Windows build is unsigned and the Mac app is ad hoc signed without notarization. Your system may show a publisher warning. [Release history and file checksums](https://github.com/GollyJer/BranchRush/releases)
 
 ![A red squirrel in a teal scarf leaps across the forest canopy](assets/title.png)
+
+## Android controls
+
+Play in landscape. Try **Time trials → Sunbreak** first. Push the left stick forward, swipe across the open area to look around and tap **Jump** at the last gold arrow. Sliding starts on for trails. Tap **Sliding** to stand up for tighter turns and **Slide** to tuck again. **Reset** takes you back to the checkpoint. The pause menu includes a steady camera option.
+
+In the Backyard, tap **Turn** to face the other way, **Throw** to toss an acorn and the perk names along the bottom to buy upgrades. The flying squirrel can hold **Jump** to glide and tap **Pounce** or **Trap**. In Saboteur, tap **Bell** at home and then tap a name to vote.
 
 ## Ring Rally
 
@@ -45,7 +52,7 @@ Fill the Great Hollow before winter. A solo run takes 45 acorn points in ten min
 
 ### Play with friends
 
-1. Use the same release on each computer. Open **Play with friends** and pick a name.
+1. Use the same release on each device. Open **Play with friends** and pick a name.
 2. One player selects **Host direct game** and shares their address with the group.
 3. Everyone else enters that address and selects **Join direct game**. The host picks a mode and starts the run.
 
@@ -78,6 +85,7 @@ godot --headless -s tests/trials.gd
 godot --headless -s tests/multiplayer.gd
 godot --headless -s tests/rally.gd
 godot --headless -s tests/live.gd
+godot --headless -s tests/touch.gd
 ```
 
 Run the network tests one at a time with UDP port 27483 free. They exercise four backyard peers, shared ring captures, and two complete game scenes playing a rally and rematch.
@@ -85,3 +93,9 @@ Run the network tests one at a time with UDP port 27483 free. They exercise four
 To package all three desktop builds on Linux, install the Godot 4.5.2 export templates, Bash, zip and unzip. Run `scripts/package.sh` from the checkout. Set `GODOT` to the editor executable if it is outside your PATH. The ZIP files appear in `build/releases/`.
 
 The **Desktop release** workflow builds and tests all three platforms. A manual run on a branch produces test artifacts. Pushing a version tag such as `v0.1.0` also publishes the packages and checksums to GitHub Releases after the startup checks pass.
+
+### Android packaging
+
+Configure the Android and Java SDK paths in Godot 4.5.2 and install its Android export templates. On Linux, put JDK 17 and Android SDK Build Tools 35.0.0 on your PATH. The Android preset exports an unsigned APK for ARM64 and x86-64. Run `scripts/package-android.sh` to test touch input, export, sign, verify and write the APK and SHA-256 file to `build/releases/`.
+
+Set `BRANCH_RUSH_KEY_DIR` to a private directory outside the repository containing a PKCS#12 keystore named `release.p12` with alias `branchrush` and a file named `pass` containing its password. Keep a secure backup. Use the same key and increase `version/code` for updates. The desktop workflow does not sign Android releases.
