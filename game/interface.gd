@@ -21,6 +21,8 @@ var cat_enabled = false
 var mode_index = 0
 var address = "127.0.0.1"
 var panel
+var web = OS.has_feature("web")
+var pointer_listener
 var mobile: bool:
 	get:
 		return main.touch.enabled
@@ -29,6 +31,10 @@ var mobile: bool:
 func setup(root):
 	main = root
 	net = root.net
+	if web:
+		# Escape may be consumed by the browser when it releases the mouse.
+		pointer_listener = JavaScriptBridge.create_callback(on_pointer_change)
+		JavaScriptBridge.get_interface("document").addEventListener("pointerlockchange", pointer_listener)
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_IGNORE
 	title_font.base_font = preload("res://assets/Bricolage.ttf")
@@ -122,11 +128,15 @@ func field(value, placeholder, y, on_change):
 func show_page(page):
 	screen = page
 	main.touch.reset()
+	if web:
+		var game_canvas = JavaScriptBridge.get_interface("document").getElementById("canvas")
+		var title = net.game.mode if page == "run" else page.capitalize()
+		game_canvas.setAttribute("aria-label", "Branch Rush • " + title)
 	Input.mouse_mode = (
 		Input.MOUSE_MODE_CAPTURED if page == "run" and not mobile else Input.MOUSE_MODE_VISIBLE
 	)
 	if canvas:
-		remove_child(canvas)
+		canvas.hide()
 		canvas.queue_free()
 	canvas = Control.new()
 	canvas.mouse_filter = MOUSE_FILTER_IGNORE
@@ -151,11 +161,19 @@ func show_page(page):
 			l.pivot_offset = Vector2(264, 60)
 			l.rotation = -0.07
 		button("Time trials", 275, show_page.bind("trails"), GOLD)
-		button("Play with friends", 345, show_page.bind("online"), TEAL)
-		button("Backyard solo", 415, show_page.bind("solo"))
-		button("How to play", 486, show_page.bind("guide"), TEAL, 42, 356, 46)
+		if web:
+			button("Backyard solo", 345, show_page.bind("solo"), TEAL)
+			button("How to play", 415, show_page.bind("guide"))
+			button("Download for multiplayer", 486, downloads, TEAL, 42, 356, 46)
+		else:
+			button("Play with friends", 345, show_page.bind("online"), TEAL)
+			button("Backyard solo", 415, show_page.bind("solo"))
+			button("How to play", 486, show_page.bind("guide"), TEAL, 42, 356, 46)
 		button("Sound  " + ("off" if main.muted else "on"), 547, toggle_audio, PAPER, 42, 171, 46)
-		button("Quit", 547, get_tree().quit, PAPER, 227, 171, 46)
+		if web:
+			button("Use mouse" if mobile else "Use touch", 547, switch_input, PAPER, 227, 171, 46)
+		else:
+			button("Quit", 547, get_tree().quit, PAPER, 227, 171, 46)
 		return
 	var back = show_page.bind("home")
 	var host = multiplayer.is_server()
@@ -352,10 +370,17 @@ func show_page(page):
 					"Tap a perk at the bottom to buy it",
 					"Tap Bell at home to call a vote"
 				]
+			if web:
+				lines[4] = "Bank golden acorns for three points."
+				lines[5] = "Tap pause for settings" if mobile else "P    Pause     •     M    Sound"
 			for i in lines.size():
 				label(lines[i], 191 + i * 35, 17, GOLD)
 			label(
-				"Run into a trunk to climb or bounce on a\nmushroom. Tag a dizzy friend or bank a\ngolden acorn to bring them back.",
+				(
+					"Run into a trunk to climb or bounce on a\nmushroom. Turn on the house cat for\na chase through the canopy."
+					if web
+					else "Run into a trunk to climb or bounce on a\nmushroom. Tag a dizzy friend or bank a\ngolden acorn to bring them back."
+				),
 				423,
 				19
 			)
@@ -422,6 +447,20 @@ func show_page(page):
 				label("Waiting for the host", 443, 20)
 			back = main.home
 	button("Leave game" if page in ["pause", "end", "lobby"] else "Back", 555, back, PAPER, 42, 356, 48)
+
+
+func on_pointer_change(_args):
+	if screen == "run" and not mobile and not JavaScriptBridge.get_interface("document").pointerLockElement:
+		show_page("pause")
+
+
+func downloads():
+	OS.shell_open("https://github.com/GollyJer/BranchRush/releases/latest")
+
+
+func switch_input():
+	main.touch.enabled = not mobile
+	show_page("home")
 
 
 func trail_select():
@@ -792,7 +831,11 @@ func trail_hud(g):
 			(
 				"Left stick to run    •    Swipe to look    •    Tap Jump"
 				if mobile
-				else "WASD  Run     Mouse  Steer     Shift  Slide     Space  Jump     Esc  Help"
+				else (
+					"WASD  Run     Mouse  Steer     Shift  Slide     Space  Jump     P  Pause"
+					if web
+					else "WASD  Run     Mouse  Steer     Shift  Slide     Space  Jump     Esc  Help"
+				)
 			),
 			mid - 337,
 			bottom - 69,

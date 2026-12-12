@@ -1,0 +1,10 @@
+{
+  "name": "Branch Rush",
+  "short_name": "Branch Rush",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#092f30",
+  "theme_color": "#092f30",
+  "icons": [{"src": "index.icon.png", "sizes": "512x512", "type": "image/png"}]
+}

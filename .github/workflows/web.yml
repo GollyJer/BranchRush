@@ -1,0 +1,64 @@
+name: Browser game
+
+on:
+  push:
+    branches: [public]
+    paths:
+      - 'assets/**'
+      - 'game/**'
+      - 'web/**'
+      - 'tests/**'
+      - 'scripts/**'
+      - 'project.godot'
+      - 'main.tscn'
+      - 'export_presets.cfg'
+      - '.github/workflows/web.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install verified Godot 4.5.2 editor and web template
+        working-directory: ${{ runner.temp }}
+        run: |
+          base=https://github.com/godotengine/godot-builds/releases/download/4.5.2-stable/Godot_v4.5.2-stable
+          curl -fLsS --retry 3 "${base}_linux.x86_64.zip" -o godot.zip
+          curl -fLsS --retry 3 "${base}_export_templates.tpz" -o templates.tpz
+          echo '87f6e6be292929e363d15ed9052f277b2ba4e95ed994e1e099048097be2dfd03  godot.zip' | sha256sum -c -
+          echo 'ea50e5183f057d42b22120d0d0340205b98f51f8ff13c33c70fd4ac9077d2019  templates.tpz' | sha256sum -c -
+          unzip -q godot.zip
+          echo "GODOT=$PWD/Godot_v4.5.2-stable_linux.x86_64" >> "$GITHUB_ENV"
+          dest="$HOME/.local/share/godot/export_templates/4.5.2.stable"
+          mkdir -p "$dest"
+          unzip -joq templates.tpz templates/{web_nothreads_release.zip,version.txt} -d "$dest"
+      - run: scripts/package-web.sh
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: build/web
+
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/public'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

@@ -5,6 +5,8 @@ config/name="Branch Rush"
 config/icon="res://assets/branch-rush.svg"
 config/quit_on_go_back=false
 config/version="0.2.0"
+boot_splash/show_image.web=false
+boot_splash/bg_color.web=Color(0.035,0.184,0.188,1)
 run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.5", "GL Compatibility")
 
@@ -23,5 +25,6 @@ renderer/rendering_method.mobile="gl_compatibility"
 textures/vram_compression/import_etc2_astc=true
 anti_aliasing/quality/msaa_3d=1
 anti_aliasing/quality/msaa_3d.mobile=0
+anti_aliasing/quality/msaa_3d.web=0
 scaling_3d/scale.mobile=0.7
 environment/defaults/default_clear_color=Color(0.54,0.81,0.87,1)

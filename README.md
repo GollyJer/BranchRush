@@ -2,6 +2,15 @@
 
 Leap between branches, slide through hollow trunks and race your ghost in a first-person squirrel game. Up to eight squirrels can team up for a Ring Rally or gather acorns before winter.
 
+## [Play in your browser](https://gollyjer.github.io/BranchRush/)
+
+Choose **Time trials → Sunbreak** for a first run. All three trails and **Backyard solo** with optional Cat Chase are playable in a WebGL 2 browser. For multiplayer, download a game build below. Browsers cannot join the game's direct UDP sessions.
+
+- **Phone or tablet** — Turn to landscape. Push the left stick forward, swipe to steer and tap **Jump** at the last gold arrow. Sliding starts on for trials. Tap **Sliding** to stand up for tighter turns.
+- **Computer** — Hold **W + Shift**, steer with the mouse and press **Space** to jump. Press **P** to pause or resume.
+
+Use the bottom-right button on the main menu to switch between touch and mouse controls. Records and ghosts stay in this browser when site storage is available.
+
 ## Download and play
 
 | Download | After downloading |
@@ -99,3 +108,9 @@ The **Desktop release** workflow builds and tests all three platforms. A manual 
 Configure the Android and Java SDK paths in Godot 4.5.2 and install its Android export templates. On Linux, put JDK 17 and Android SDK Build Tools 35.0.0 on your PATH. The Android preset exports an unsigned APK for ARM64 and x86-64. Run `scripts/package-android.sh` to test touch input, export, sign, verify and write the APK and SHA-256 file to `build/releases/`.
 
 Set `BRANCH_RUSH_KEY_DIR` to a private directory outside the repository containing a PKCS#12 keystore named `release.p12` with alias `branchrush` and a file named `pass` containing its password. Keep a secure backup. Use the same key and increase `version/code` for updates. The desktop workflow does not sign Android releases.
+
+### Web publishing
+
+With the Godot 4.5.2 web export templates installed, run `scripts/package-web.sh` on Linux. Serve `build/web/` over HTTP or HTTPS with the `application/wasm` MIME type for WebAssembly. The single-threaded export works on static hosting without cross-origin isolation headers.
+
+The **Browser game** workflow builds and deploys to GitHub Pages on game changes to the `public` branch. Run it manually on that branch to republish. Only the generated web folder is deployed.

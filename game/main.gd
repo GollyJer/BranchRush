@@ -377,7 +377,7 @@ func _unhandled_input(event):
 			toggle_audio()
 			if ui.screen in ["home", "pause"]:
 				ui.show_page(ui.screen)
-		if event.keycode == KEY_ESCAPE:
+		if event.keycode == KEY_ESCAPE or (ui.web and event.keycode == KEY_P):
 			match ui.screen:
 				"run":
 					ui.show_page("pause")
@@ -546,6 +546,8 @@ func feedback(s, g):
 
 
 func _process(dt):
+	if ui.web and ui.screen == "run" and touch.enabled and ui.size.y > ui.size.x:
+		ui.show_page("pause")
 	time += dt
 	var g = net.game
 	var wind = 0.0

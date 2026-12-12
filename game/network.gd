@@ -84,8 +84,8 @@ func host(use_steam):
 		opening = true
 		steam.createLobby(1, 8)
 		return
-	var peer = ENetMultiplayerPeer.new()
-	if peer.create_server(PORT, 7) != OK:
+	var peer = ClassDB.instantiate("ENetMultiplayerPeer")
+	if not peer or peer.create_server(PORT, 7) != OK:
 		fail("Port %d is already in use." % PORT)
 		return
 	multiplayer.multiplayer_peer = peer
@@ -95,8 +95,8 @@ func host(use_steam):
 
 func join_address(address):
 	stop()
-	var peer = ENetMultiplayerPeer.new()
-	if peer.create_client(address, PORT) != OK:
+	var peer = ClassDB.instantiate("ENetMultiplayerPeer")
+	if not peer or peer.create_client(address, PORT) != OK:
 		fail("Check the address and try again.")
 		return
 	multiplayer.multiplayer_peer = peer

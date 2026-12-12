@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="theme-color" content="#092f30">
+  <meta name="description" content="Sprint through hollow trunks and leap across the canopy in a first-person squirrel race. Play Branch Rush in your browser.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>$GODOT_PROJECT_NAME</title>
+  <link rel="manifest" href="game.webmanifest">
+  $GODOT_HEAD_INCLUDE
+  <style>
+    html, body { margin: 0; background: #092f30; color: #fff1cf; overflow: hidden; overscroll-behavior: none; }
+    body { font: bold 1rem system-ui, sans-serif; user-select: none; -webkit-user-select: none; touch-action: none; }
+    #canvas { position: fixed; outline: none; top: env(safe-area-inset-top); left: env(safe-area-inset-left);
+      width: calc(100% - env(safe-area-inset-left) - env(safe-area-inset-right));
+      height: calc(100% - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+    section { position: fixed; inset: 0; display: grid; justify-items: center; align-content: center;
+      background: radial-gradient(ellipse at 48% 5%, #18635a, #092f30 75%); text-align: center; padding: 6vw; }
+    [hidden], #rotate { display: none; }
+    img { width: clamp(70px, 22vmin, 144px); }
+    h1 { font-size: clamp(30px, 8vmin, 64px); font-weight: 1000; letter-spacing: -.05em; margin: .25em 0; }
+    span { color: #ffc444; }
+    progress { width: min(66vw, 320px); height: 12px; accent-color: #ffc444; border: 0; border-radius: 20px; overflow: hidden; }
+    progress::-webkit-progress-bar { background: #061f21; }
+    progress::-webkit-progress-value { background: #ffc444; border-radius: 20px; }
+    p { max-width: 32em; line-height: 1.45; }
+    a { color: #ffc444; padding: .75rem; }
+    @media (orientation: portrait) and (pointer: coarse) {
+      body.ready #rotate { display: grid; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="canvas" tabindex="0" aria-label="Branch Rush"></canvas>
+  <section id="loading">
+    <img src="index.icon.png" alt="">
+    <h1>BRANCH <span>RUSH</span></h1>
+    <progress aria-label="Game download"></progress>
+    <p id="message" role="status">Loading the canopy…</p>
+    <a hidden href="./">Try again</a>
+    <noscript>Enable JavaScript to play.</noscript>
+  </section>
+  <section id="rotate">
+    <svg width="110" height="90" viewBox="0 0 110 90" fill="none" stroke="#ffc444" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="7" y="37" width="96" height="47" rx="10"/><path d="M91 56v9M33 25Q48 -9 80 16L77 3M80 16L65 18"/>
+    </svg>
+    <h1>Turn your phone</h1>
+    <p>Play Branch Rush in landscape.</p>
+  </section>
+  <script src="$GODOT_URL"></script>
+  <script>
+    const canvas = document.querySelector('#canvas');
+    const loading = document.querySelector('#loading');
+    const message = document.querySelector('#message');
+    const progress = document.querySelector('progress');
+    const touch = matchMedia('(pointer: coarse)').matches ||
+      (navigator.maxTouchPoints > 0 && !matchMedia('(hover: hover)').matches);
+
+    // Cap the drawing buffer on high-DPI phones while keeping the controls at full CSS size.
+    function resize() {
+      const w = canvas.clientWidth, h = canvas.clientHeight;
+      if (!w || !h) return;
+      const ratio = Math.min(devicePixelRatio || 1, (touch ? 1560 : 2048) / Math.max(w, h));
+      const width = Math.round(w * ratio), height = Math.round(h * ratio);
+      if (canvas.width !== width) canvas.width = width;
+      if (canvas.height !== height) canvas.height = height;
+    }
+    resize();
+    new ResizeObserver(resize).observe(canvas);
+    function fail(reason) {
+      console.error(reason);
+      message.textContent = reason;
+      progress.hidden = true;
+      loading.querySelector('a').hidden = false;
+      loading.hidden = false;
+      document.body.classList.remove('ready');
+    }
+    async function boot() {
+      const missing = Engine.getMissingFeatures({threads: $GODOT_THREADS_ENABLED});
+      if (missing.length) {
+        fail('This browser needs ' + missing.join(', ') + ' to run Branch Rush.');
+        return;
+      }
+      const config = $GODOT_CONFIG;
+      if (touch) config.args.push('--', '--touch');
+      const engine = new Engine(config);
+      await engine.startGame({
+        canvas,
+        onProgress(bytes, total) {
+          if (total > 0) {
+            progress.max = total;
+            progress.value = bytes;
+            message.textContent = bytes >= total ? 'Preparing the trails…' :
+              'Loading the canopy… ' + Math.floor(bytes * 100 / total) + '%';
+          }
+        }
+      });
+      loading.hidden = true;
+      document.body.classList.add('ready');
+    }
+    boot().catch(err => fail('Could not start Branch Rush. ' + err));
+  </script>
+</body>
+</html>
