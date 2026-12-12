@@ -1,0 +1,85 @@
+extends SceneTree
+
+const Trial = preload("res://game/trial.gd")
+const DT = 1.0 / 60
+
+
+# Follow a short look-ahead point using ordinary inputs. No position or velocity
+# edits during a run. This catches broken joins, unreachable gaps and medal drift.
+func steer(g):
+	var s = g.players[1]
+	var d = -s.pos.z
+	var section = g.segment(d)
+	var target = g.center(d + clampf(g.speed * 0.26, 3, 9)) - s.pos
+	target.y = 0
+	var jump = section.gap and section.lip - d <= 2.0 and s.ground
+	g.tick({wish = target.normalized(), slide = true, jump = jump}, DT)
+
+
+func _initialize():
+	for i in Trial.NAMES.size():
+		var g = Trial.new(i)
+		g.tick({wish = Vector3.ZERO, jump = false, slide = false}, DT)
+		assert(not g.started and not g.time)
+		for step in 3600:
+			steer(g)
+			if g.outcome:
+				break
+		print("%s   %.2fs   %s" % [g.mode, g.time, g.outcome])
+		assert(g.outcome == "Gold" and not g.falls)
+		assert(g.checkpoint == g.checkpoints.size() - 1 and g.splits.size() == g.checkpoint)
+		assert(g.collected.size() > 20)
+		g.ghost = g.samples.duplicate()
+		g.reset()
+		assert(g.echo() == g.players[1].pos and g.samples.is_empty())
+		for step in 200:
+			g.tick({wish = Vector3.RIGHT, jump = false, slide = true}, DT)
+			if g.falls:
+				break
+		assert(g.falls == 1 and g.players[1].pos == g.checkpoints[0])
+		for j in g.checkpoints.size() - 1:
+			g.reset()
+			g.checkpoint = j
+			g.respawn(false)
+			for step in 480:
+				steer(g)
+				if g.checkpoint > j:
+					break
+			assert(g.checkpoint > j and not g.falls, "Cannot recover on %s split %d" % [g.mode, j])
+		for j in g.sections.size():
+			if g.sections[j].has("fork"):
+				check_detour(g, j)
+	var trail = Trial.new(0)
+	var rider = trail.players[1]
+	rider.pos.y += 0.1
+	rider.ground = false
+	rider.vel.y = -6
+	rider.grace = 0
+	trail.tick({wish = Vector3.FORWARD, jump = true, slide = false}, DT)
+	trail.tick({wish = Vector3.FORWARD, jump = false, slide = false}, DT)
+	assert(rider.vel.y > 9, "A jump pressed just before landing should be buffered")
+	print("Trails, all checkpoint starts, replay, reset and buffered jump passed")
+	quit()
+
+
+func check_detour(g, index):
+	g.reset()
+	g.checkpoint = index
+	g.respawn(false)
+	var section = g.sections[index]
+	var path = section.fork
+	var used = false
+	for i in 600:
+		var s = g.players[1]
+		var d = -s.pos.z
+		var ahead = d + clampf(g.speed * 0.23, 3, 7)
+		var step = roundi(ahead + path.front().z)
+		var target = path[step] if step >= 0 and step < path.size() else g.center(ahead)
+		var wish = target - s.pos
+		wish.y = 0
+		if d > section.lip and d < section.lip + section.gap and s.ground:
+			used = true
+		g.tick({wish = wish.normalized(), slide = false, jump = false}, DT)
+		if d > -path.back().z + 2:
+			break
+	assert(used and not g.falls and g.checkpoint > index)
