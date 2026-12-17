@@ -101,6 +101,7 @@ func _init(level):
 		var section = {
 			points = path,
 			width = width,
+			landing = not sections.is_empty() and sections.back().gap > 0,
 			feature = row[5],
 			gap = row[4],
 			start = -pos.z,
@@ -112,13 +113,13 @@ func _init(level):
 			var offset = 0.0 if rings.is_empty() and index == 0 else [1.85, 2.15, 2.40][index] * side
 			section.ring = rings.size()
 			rings.append(path.back() + Vector3(offset, 2.77, -section.gap * 0.47))
-		course.add_path(path, width)
+		course.add_path(path, width, section.landing)
 		if sections.size() > 1:
 			checkpoints.append(path[5])
 		pos = path.back() + Vector3(0, -2.4 if row[4] else 0, -row[4])
 	distance = int(-pos.z)
-	course.add_path([checkpoints[0] + Vector3.BACK * 10, checkpoints[0]], 3.5)
-	course.add_path([pos, pos + Vector3.FORWARD * 22], 3.5)
+	course.add_path([checkpoints[0] + Vector3.BACK * 10, checkpoints[0]], sections.front().width)
+	course.add_path([pos, pos + Vector3.FORWARD * 22], sections.back().width)
 	for i in sections.size():
 		if sections[i].feature == "fork":
 			make_fork(i)
@@ -238,7 +239,15 @@ func tick(cmd, dt):
 		if s.pos.y > p.y + 3.7:
 			s.pos.y = p.y + 3.7
 			s.vel.y = minf(s.vel.y, 0)
-	if s.pos.y < p.y - 6.6 or absf(p.x - s.pos.x) > 14 or d < -10 or d > distance + 22:
+	# A short jump that hits the cut face should reset before the camera enters the wood.
+	var hit_face = (
+		section.landing
+		and -before.z < section.start
+		and not s.ground
+		and s.pos.y < section.points[0].y
+		and absf(s.pos.x - section.points[0].x) <= section.width
+	)
+	if hit_face or s.pos.y < p.y - 6.6 or absf(p.x - s.pos.x) > 14 or d < -10 or d > distance + 22:
 		var hint = "Steer with the mouse"
 		if absf(p.x - s.pos.x) < 4.0 and d >= 0:
 			if last_takeoff < 0:

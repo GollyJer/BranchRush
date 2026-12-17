@@ -96,7 +96,7 @@ func setup(g):
 		leaves = begin(leaf)
 		props = Model.new()
 		var path = section.points
-		limb(path, section.width)
+		limb(path, section.width, section.landing, section.gap > 0)
 		if section.has("fork"):
 			limb(section.fork, 2.65)
 			var marker = section.fork[18]
@@ -115,15 +115,18 @@ func setup(g):
 		if section.gap:
 			launch(path, section.width)
 		if section == g.sections.front():
-			limb([path[0] + Vector3.BACK * 10, path[0]], 3.5)
+			limb([path[0] + Vector3.BACK * 10, path[0]], section.width, true, false)
 		if section.feature == "finish":
-			limb([path.back(), path.back() + Vector3.FORWARD * 22], 3.5)
+			limb([path.back(), path.back() + Vector3.FORWARD * 22], section.width, false, true)
 			gate(path.back(), section.width, true)
 		else:
 			gate(path[5], section.width, false)
+		# Leave the cut ends clear of both twigs and the large supporting boughs.
+		var first_anchor = 5 if section.landing else 0
+		var last_anchor = path.size() - 1 - (5 if section.gap else 0)
 		for i in range(0, path.size(), 10):
 			var side = 1 if i % 20 == 0 else -1
-			var p = path[i]
+			var p = path[clampi(i, first_anchor, last_anchor)]
 			if section.feature != "hollow" or i < 8 or i > path.size() - 7:
 				var base = p + Vector3(side * section.width * 0.74, -1.4, 0)
 				var tip = p + Vector3(side * rng.randf_range(6, 10), rng.randf_range(-3, 1), -3)
@@ -223,7 +226,7 @@ func strip(batch, sides):
 
 
 # The walkable crown is nearly flat, with weathered ridges rolling into the sides.
-func limb(points, width):
+func limb(points, width, cap_start = true, cap_end = true):
 	var sides = 24
 	var length = 0.0
 	for i in points.size():
@@ -231,35 +234,58 @@ func limb(points, width):
 		if i:
 			length += p.distance_to(points[i - 1])
 		var dir = points[mini(i + 1, points.size() - 1)] - points[maxi(0, i - 1)]
+		var first = i == 0
+		var last = i == points.size() - 1
+		var cap = (first and cap_start) or (last and cap_end)
+		# Both halves of a continuous join must generate the same ring.
+		var join = (first or last) and not cap
+		var phase = 0.0 if join else length
+		if join:
+			dir = Vector3.FORWARD
 		var side = dir.cross(Vector3.UP).normalized()
 		var up = side.cross(dir).normalized()
-		var girth = width * (1.10 + 0.057 * sin(length * 0.47))
+		var girth = width * (1.10 + 0.057 * sin(phase * 0.47))
+		var rim = []
 		for j in sides + 1:
-			var a = TAU * j / sides
-			var ridge = 1 + 0.05 * sin(7 * a + length * 0.5) + 0.045 * cos(5 * a - length * 0.26)
+			var a = TAU * (j % sides) / sides
+			var ridge = 1 + 0.05 * sin(7 * a + phase * 0.5) + 0.045 * cos(5 * a - phase * 0.26)
 			var x = sin(a) * girth * ridge
 			var y = (cos(a) - 1) * width * 0.8
 			if cos(a) > 0:
 				y *= 0.045 + 0.95 * pow(1.0 - cos(a), 4)
 			var normal = (side * pow(sin(a), 3) + up * cos(a)).normalized()
 			var color = Color("ffdfb3").lerp(
-				Color("749850"), smoothstep(0.53, 0.94, absf(sin(a)) + 0.08 * sin(length))
+				Color("749850"), smoothstep(0.53, 0.94, absf(sin(a)) + 0.08 * sin(phase))
 			)
 			color = color.darkened(0.39 * (1 - cos(a)))
-			vertex(
-				wood,
-				p + side * x + Vector3.UP * y,
-				normal,
-				Vector2(float(j) * 4 / sides, length / 6),
-				color
-			)
+			var point = p + side * x + Vector3.UP * y
+			vertex(wood, point, normal, Vector2(float(j) * 4 / sides, length / 6), color)
+			if cap:
+				rim.append(point)
 		if i:
 			strip(wood, sides)
-		if i == 0 or i == points.size() - 1:
-			var center = p - Vector3.UP * width * 0.78
-			props.rod(
-				center, center + dir.normalized() * 0.08, width * 0.76, width * 0.76, Color("98613d"), 16
-			)
+		if cap:
+			if last:
+				rim.reverse()
+			end_grain(p - Vector3.UP * width * 0.78, rim)
+
+
+func end_grain(center, rim):
+	# Follow the actual bark outline, including its flattened top and ridges.
+	var radii = [0.89, 0.69, 0.64, 0.42, 0.37]
+	for i in rim.size() - 1:
+		var a = rim[i]
+		var b = rim[i + 1]
+		var outer_a = a
+		var outer_b = b
+		for band in radii.size():
+			var inner_a = center.lerp(a, radii[band])
+			var inner_b = center.lerp(b, radii[band])
+			var color = Color("bd8151") if band % 2 else Color("915332")
+			props.quad(outer_a, outer_b, inner_b, inner_a, color)
+			outer_a = inner_a
+			outer_b = inner_b
+		props.tri(center, outer_a, outer_b, Color("b47446"))
 
 
 func stick(a, b, r1, r2):

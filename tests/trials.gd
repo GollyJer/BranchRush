@@ -20,6 +20,7 @@ func steer(g):
 func _initialize():
 	for i in Trial.NAMES.size():
 		var g = Trial.new(i)
+		check_landings(g)
 		g.tick({wish = Vector3.ZERO, jump = false, slide = false}, DT)
 		assert(not g.started and not g.time)
 		for step in 3600:
@@ -87,6 +88,41 @@ func _initialize():
 	assert(rider.vel.y > 9, "A jump pressed just before landing should be buffered")
 	print("Trails, all checkpoint starts, replay, reset and buffered jump passed")
 	quit()
+
+
+func check_landings(g):
+	var cmd = {wish = Vector3.FORWARD, jump = false, slide = true}
+	for i in range(1, g.sections.size()):
+		if not g.sections[i - 1].gap:
+			continue
+		var section = g.sections[i]
+		var start = section.points[0]
+		# The feet cross deck height a quarter metre before the cut face.
+		for x in [0.0, -section.width, section.width]:
+			g.reset()
+			var rider = g.players[1]
+			rider.pos = start + Vector3(x, 0.1, 0.55)
+			rider.ground = false
+			rider.vel = Vector3(0, -13, -18)
+			g.tick(cmd, DT)
+			assert(rider.ground and not g.falls, "Missed landing on %s section %d" % [g.mode, i])
+			assert(is_equal_approx(rider.pos.y, start.y))
+			assert(g.course.surface(rider.pos + Vector3.UP * 0.01).y > 0)
+			assert(absf(rider.pos.x - start.x - x) < 0.05)
+		# Well outside the catch range, hitting the wood must count as a fall.
+		g.reset()
+		g.checkpoint = i - 1
+		var short_jump = g.players[1]
+		short_jump.pos = start + Vector3(0, 0.1, 1.6)
+		short_jump.ground = false
+		short_jump.vel = Vector3(0, -13, -18)
+		for step in 8:
+			g.tick(cmd, DT)
+			if g.falls:
+				break
+			assert(short_jump.pos.z > start.z, "Entered the branch on %s section %d" % [g.mode, i])
+		assert(g.falls == 1 and g.players[1].pos == g.checkpoints[i - 1])
+	g.reset()
 
 
 func check_detour(g, index):

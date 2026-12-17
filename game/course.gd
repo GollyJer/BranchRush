@@ -100,7 +100,7 @@ func pursuit_point(start, target):
 	return target
 
 
-func add_path(points, width):
+func add_path(points, width, landing = false):
 	paths.append({points = points, width = width})
 	for i in points.size() - 1:
 		var a = points[i]
@@ -108,6 +108,7 @@ func add_path(points, width):
 		var dir = b - a
 		dir.y = 0
 		var segment = {a = a, b = b, dir = dir, inv = 1.0 / dir.length_squared(), width = width}
+		segment.landing = landing and i == 0
 		var pad = Vector3.ONE * (width + 1.2)
 		var lo = cell(a.min(b) - pad)
 		var hi = cell(a.max(b) + pad)
@@ -133,6 +134,20 @@ func surface(pos, margin = 0.0):
 		var delta = pos - edge.a
 		delta.y = 0
 		var t = delta.dot(edge.dir) * edge.inv
+		# The landing assist also reaches forward to the first edge after a gap.
+		# Clamp to the width of the face so a corner catch puts both feet on wood.
+		if edge.landing and t < 0 and margin > 0:
+			var side = edge.dir.cross(Vector3.UP).normalized()
+			var foot = side * clampf(delta.dot(side), -edge.width, edge.width)
+			if (
+				(delta - foot).length_squared() <= margin * margin
+				and best.y < edge.a.y
+				and edge.a.y <= pos.y
+			):
+				# Avoid rounding back outside the surface on the next ground check.
+				var catch_point = edge.a + foot.limit_length(edge.width - 0.02)
+				best = {y = edge.a.y, slope = Vector3.ZERO, center = catch_point}
+			continue
 		# Keep adjacent slope samples from forming invisible steps down a hill.
 		if t < -0.14 or t > 1.14:
 			continue
