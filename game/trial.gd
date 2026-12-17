@@ -51,6 +51,7 @@ var ring_best = 0
 var last_takeoff = -1.0
 var takeoff_speed = 0.0
 var low_route = false
+var fork_takeoff = false
 var pop_until = 0.0
 var course = Course.new(true)
 var index
@@ -136,13 +137,16 @@ func make_fork(i):
 		var d = section.lip - 18 + step
 		var p = center(d)
 		var bow = pow(sin(PI * step / length), 2)
-		p += Vector3(side * 6.7, -4.4, 0) * bow
+		# Move sideways before descending and climb before merging. A sliding
+		# rider needs headroom where the two branch shoulders overlap.
+		p += Vector3(side * 6.7 * bow, -2.4 * bow * bow, 0)
 		path.append(p)
 	section.fork = path
+	section.fork_width = 2.65
 	section.side = side
 	for k in range(12, 32, 4):
 		course.food.append(path[k] + Vector3.UP * 0.84)
-	course.add_path(path, 2.65)
+	course.add_path(path, section.fork_width)
 
 
 func segment(d):
@@ -180,6 +184,7 @@ func respawn(penalty = true):
 	last_takeoff = -1.0
 	takeoff_speed = 0.0
 	low_route = false
+	fork_takeoff = false
 	fork_side = 0
 	pop_until = 0
 	ring_flash = 0
@@ -197,6 +202,18 @@ func respawn(penalty = true):
 				collected.erase(id)
 
 
+func hit_wood(s, before, section):
+	if s.ground:
+		return false
+	# Use the same local deck as the landing solver, even on sloped turns.
+	# Stop a short jump at the face. On side falls allow room for a recovery
+	# until the airborne camera is near the bark, allowing for its dip and near plane.
+	var crossing = section.landing and -before.z < section.start
+	var clearance = 0.05 if crossing else Course.EYE_HEIGHT - Course.LANDING_DIP - 0.1
+	var deck = course.surface(Vector3(s.pos.x, INF, s.pos.z))
+	return deck.y > s.pos.y + clearance
+
+
 func tick(cmd, dt):
 	if outcome or (not started and cmd.wish == Vector3.ZERO and not cmd.jump):
 		return
@@ -210,6 +227,7 @@ func tick(cmd, dt):
 	course.move(s, cmd.wish, cmd.slide, cmd.jump, false, dt)
 	if can_jump and not s.ground and s.vel.y > 7:
 		last_takeoff = -before.z
+		fork_takeoff = low_route
 		takeoff_speed = speed
 		var edge = segment(last_takeoff)
 		if edge.gap and edge.lip - last_takeoff <= 3.5 and last_takeoff <= edge.lip + 1.2 and s.vel.z < -5:
@@ -239,17 +257,17 @@ func tick(cmd, dt):
 		if s.pos.y > p.y + 3.7:
 			s.pos.y = p.y + 3.7
 			s.vel.y = minf(s.vel.y, 0)
-	# A short jump that hits the cut face should reset before the camera enters the wood.
-	var hit_face = (
-		section.landing
-		and -before.z < section.start
-		and not s.ground
-		and s.pos.y < section.points[0].y
-		and absf(s.pos.x - section.points[0].x) <= section.width
-	)
-	if hit_face or s.pos.y < p.y - 6.6 or absf(p.x - s.pos.x) > 14 or d < -10 or d > distance + 22:
+	if (
+		hit_wood(s, before, section)
+		or s.pos.y < p.y - 6.6
+		or absf(p.x - s.pos.x) > 14
+		or d < -10
+		or d > distance + 22
+	):
 		var hint = "Steer with the mouse"
-		if absf(p.x - s.pos.x) < 4.0 and d >= 0:
+		if fork_takeoff:
+			hint = "Follow the lower limb around"
+		elif absf(p.x - s.pos.x) < 4.0 and d >= 0:
 			if last_takeoff < 0:
 				hint = "Space at the gold arrows"
 			elif takeoff_speed < 15:
@@ -285,6 +303,7 @@ func tick(cmd, dt):
 		s.vel.z *= gain
 	if s.ground and checkpoint + 1 < checkpoints.size() and d >= -checkpoints[checkpoint + 1].z:
 		last_takeoff = -1.0
+		fork_takeoff = false
 		split_delta = time - best_splits[checkpoint] if checkpoint < best_splits.size() else 0
 		splits.append(time)
 		checkpoint += 1

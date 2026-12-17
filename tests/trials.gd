@@ -2,6 +2,9 @@ extends SceneTree
 
 const QA = preload("res://tests/rally.gd")
 const Trial = preload("res://game/trial.gd")
+const Forest = preload("res://game/forest.gd")
+const Model = preload("res://game/mesh.gd")
+const Course = preload("res://game/course.gd")
 const DT = 1.0 / 60
 
 
@@ -59,7 +62,7 @@ func _initialize():
 			assert(g.checkpoint > j and not g.falls, "Cannot recover on %s split %d" % [g.mode, j])
 		for j in g.sections.size():
 			if g.sections[j].has("fork"):
-				check_detour(g, j)
+				check_fork(g, j)
 	var beginner = Trial.new(0)
 	for step in 3600:
 		var cmd = QA.race_input(beginner)
@@ -97,6 +100,24 @@ func check_landings(g):
 			continue
 		var section = g.sections[i]
 		var start = section.points[0]
+		# Clear the cut face but end the tick just under its original height.
+		# The sloping surface below the rider is the source of truth.
+		g.reset()
+		var skim = g.players[1]
+		skim.pos = start + Vector3(0, 0.19, 0.02)
+		skim.ground = false
+		skim.vel = Vector3(0, -11, -12)
+		g.tick(cmd, DT)
+		g.tick(cmd, DT)
+		assert(not g.falls and skim.ground, "Valid jump reset on %s section %d" % [g.mode, i])
+		# Re-entering from the side while falling should allow a shallow recovery
+		# but reset before the eye crosses the bark.
+		var side = section.points[3]
+		skim.ground = false
+		skim.pos = side + Vector3.DOWN * 0.5
+		assert(not g.hit_wood(skim, skim.pos, section))
+		skim.pos.y = side.y - Course.EYE_HEIGHT
+		assert(g.hit_wood(skim, skim.pos, section))
 		# The feet cross deck height a quarter metre before the cut face.
 		for x in [0.0, -section.width, section.width]:
 			g.reset()
@@ -125,7 +146,31 @@ func check_landings(g):
 	g.reset()
 
 
-func check_detour(g, index):
+func check_fork(g, index):
+	var forest = Forest.new()
+	forest.wood = forest.begin(StandardMaterial3D.new())
+	forest.props = Model.new()
+	forest.main_limb(g.sections[index])
+	forest.main_limb(g.sections[index + 1])
+	var bark = TriangleMesh.new()
+	bark.create_from_faces(forest.wood.commit().get_faces())
+	forest.wood_count = 0
+	forest.wood = forest.begin(StandardMaterial3D.new())
+	forest.lower_limb(g.sections[index])
+	var vertices = forest.wood.commit_to_arrays()[Mesh.ARRAY_VERTEX]
+	forest.free()
+	# Each open end of the fork must be completely inside the main branch.
+	var stride = Forest.LIMB_SIDES + 1
+	for offset in [0, vertices.size() - stride]:
+		for i in Forest.LIMB_SIDES:
+			var p = vertices[offset + i]
+			assert(not bark.intersect_ray(p, Vector3.UP).is_empty(), "Fork pokes above branch")
+			assert(not bark.intersect_ray(p, Vector3.DOWN).is_empty(), "Fork pokes below branch")
+	for slide in [false, true]:
+		check_detour(g, index, bark, slide)
+
+
+func check_detour(g, index, bark, slide):
 	g.reset()
 	g.checkpoint = index
 	g.respawn(false)
@@ -142,7 +187,9 @@ func check_detour(g, index):
 		wish.y = 0
 		if d > section.lip and d < section.lip + section.gap and s.ground:
 			used = true
-		g.tick({wish = wish.normalized(), slide = false, jump = false}, DT)
+		g.tick({wish = wish.normalized(), slide = slide, jump = false}, DT)
+		var eye = s.pos + Vector3.UP * (Course.SLIDE_HEIGHT if s.slide else Course.EYE_HEIGHT)
+		assert(bark.intersect_ray(eye, Vector3.UP).is_empty(), "Camera inside %s fork %d" % [g.mode, index])
 		if d > -path.back().z + 2:
 			break
 	assert(used and not g.falls and g.checkpoint > index)

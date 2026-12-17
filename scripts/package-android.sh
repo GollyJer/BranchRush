@@ -18,8 +18,10 @@ check() {
     fi
 }
 check "$godot" --headless --import
-check timeout 45 "$godot" --headless -s tests/touch.gd
-grep -q 'passed' "$stage/log"
+for test in run trials touch; do
+    check timeout 45 "$godot" --headless -s "tests/$test.gd"
+    grep -q 'passed' "$stage/log"
+done
 check "$godot" --headless --export-release Android "$stage/unsigned.apk"
 apk=BranchRush-Android.apk
 apksigner sign --ks "$keydir/release.p12" --ks-key-alias branchrush \

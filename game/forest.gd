@@ -1,5 +1,8 @@
 extends Node3D
 
+enum { CUT, JOIN, BURIED }
+
+const LIMB_SIDES = 24
 const Model = preload("res://game/mesh.gd")
 const Critter = preload("res://game/critter.gd")
 const BARK = preload("res://assets/bark.png")
@@ -63,9 +66,9 @@ func setup(g, foliage):
 		leaves = begin(leaf)
 		props = Model.new()
 		var path = section.points
-		limb(path, section.width, section.landing, section.gap > 0)
+		main_limb(section)
 		if section.has("fork"):
-			limb(section.fork, 2.65)
+			lower_limb(section)
 			var marker = section.fork[18]
 			var start = marker + Vector3.RIGHT * section.side * 1.6
 			stick(start + Vector3.DOWN, start + Vector3.UP * 5, 0.19, 0.09)
@@ -82,9 +85,9 @@ func setup(g, foliage):
 		if section.gap:
 			launch(path, section.width)
 		if section == g.sections.front():
-			limb([path[0] + Vector3.BACK * 10, path[0]], section.width, true, false)
+			limb([path[0] + Vector3.BACK * 10, path[0]], section.width, CUT, JOIN)
 		if section.feature == "finish":
-			limb([path.back(), path.back() + Vector3.FORWARD * 22], section.width, false, true)
+			limb([path.back(), path.back() + Vector3.FORWARD * 22], section.width, JOIN, CUT)
 			gate(path.back(), section.width, true)
 		else:
 			gate(path[5], section.width, false)
@@ -184,9 +187,17 @@ func strip(batch, sides):
 		a += 1
 
 
+func main_limb(section):
+	limb(section.points, section.width, CUT if section.landing else JOIN, CUT if section.gap else JOIN)
+
+
+func lower_limb(section):
+	limb(section.fork, section.fork_width, BURIED, BURIED)
+
+
 # The walkable crown is nearly flat, with weathered ridges rolling into the sides.
-func limb(points, width, cap_start = true, cap_end = true):
-	var sides = 24
+func limb(points, width, start_style, end_style):
+	var sides = LIMB_SIDES
 	var length = 0.0
 	for i in points.size():
 		var p = points[i]
@@ -195,21 +206,29 @@ func limb(points, width, cap_start = true, cap_end = true):
 		var dir = points[mini(i + 1, points.size() - 1)] - points[maxi(0, i - 1)]
 		var first = i == 0
 		var last = i == points.size() - 1
-		var cap = (first and cap_start) or (last and cap_end)
+		var cap = (first and start_style == CUT) or (last and end_style == CUT)
+		var radius = width
+		if start_style == BURIED or end_style == BURIED:
+			# Tuck the open ends inside even the narrowest main branch.
+			var from_start = i if start_style == BURIED else points.size()
+			var from_end = points.size() - 1 - i if end_style == BURIED else points.size()
+			var blend = smoothstep(0.0, 5.0, mini(from_start, from_end))
+			radius *= lerpf(0.55, 1.0, blend)
+			p.y -= 0.18 * (1.0 - blend)
 		# Both halves of a continuous join must generate the same ring.
-		var join = (first or last) and not cap
+		var join = (first and start_style == JOIN) or (last and end_style == JOIN)
 		var phase = 0.0 if join else length
 		if join:
 			dir = Vector3.FORWARD
 		var side = dir.cross(Vector3.UP).normalized()
 		var up = side.cross(dir).normalized()
-		var girth = width * (1.10 + 0.057 * sin(phase * 0.47))
+		var girth = radius * (1.10 + 0.057 * sin(phase * 0.47))
 		var rim = []
 		for j in sides + 1:
 			var a = TAU * (j % sides) / sides
 			var ridge = 1 + 0.05 * sin(7 * a + phase * 0.5) + 0.045 * cos(5 * a - phase * 0.26)
 			var x = sin(a) * girth * ridge
-			var y = (cos(a) - 1) * width * 0.8
+			var y = (cos(a) - 1) * radius * 0.8
 			if cos(a) > 0:
 				y *= 0.045 + 0.95 * pow(1.0 - cos(a), 4)
 			var normal = (side * pow(sin(a), 3) + up * cos(a)).normalized()

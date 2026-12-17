@@ -6,8 +6,6 @@ const Course = preload("res://game/course.gd")
 const Run = preload("res://game/run.gd")
 const Critter = preload("res://game/critter.gd")
 const Yard = preload("res://game/yard.gd")
-const EYE_HEIGHT = 1.58
-const SLIDE_HEIGHT = 1.06
 const START_PITCH = -0.15
 var forest
 var course = Course.new()
@@ -33,7 +31,7 @@ var last_bag = 0
 var last_stash = 0
 var last_perks = [0, 0, 0]
 var dizzy = false
-var eye_height = EYE_HEIGHT
+var eye_height = Course.EYE_HEIGHT
 var landing_dip = 0.0
 var lean = 0.0
 var steady = false
@@ -141,7 +139,7 @@ func retry():
 	net.game.reset()
 	touch.sliding = true
 	new_best = false
-	eye_height = EYE_HEIGHT
+	eye_height = Course.EYE_HEIGHT
 	ui.show_page("run")
 	recenter()
 	sounds.play("bank")
@@ -313,7 +311,7 @@ func start_run():
 	dizzy = false
 	jumping = false
 	new_best = false
-	eye_height = EYE_HEIGHT
+	eye_height = Course.EYE_HEIGHT
 	yaw = TAU * g.players[multiplayer.get_unique_id()].slot / g.players.size()
 	pitch = START_PITCH
 	camera.fov = 70
@@ -519,7 +517,7 @@ func follow(dt):
 		landing.basis = Basis(Quaternion(Vector3.UP, (Vector3.UP - below.slope).normalized()))
 	# Smooth the crouch without trailing behind the player or inheriting animation bob.
 	var crouch = s.ground and s.slide and s.climb < 0
-	eye_height = lerpf(eye_height, SLIDE_HEIGHT if crouch else EYE_HEIGHT, 1 - exp(-16 * dt))
+	eye_height = lerpf(eye_height, Course.SLIDE_HEIGHT if crouch else Course.EYE_HEIGHT, 1 - exp(-16 * dt))
 	landing_dip *= exp(-dt * 16)
 	var sideways = s.vel.rotated(Vector3.UP, -yaw).x
 	var target = clampf(sideways * 0.0024, -0.036, 0.036) if s.slide else 0.0
@@ -530,7 +528,7 @@ func follow(dt):
 
 
 func land():
-	landing_dip = 0.13
+	landing_dip = Course.LANDING_DIP
 	sounds.play("land", -8)
 
 
