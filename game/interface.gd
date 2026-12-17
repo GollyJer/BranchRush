@@ -1,10 +1,11 @@
 extends Control
 
-const INK = Color("092f30")
+const INK = Color("0b2453")
 const PAPER = Color("fff1cf")
 const GOLD = Color("ffc444")
-const TEAL = Color("116761")
-const NIGHT = Color("092f30f5")
+const PRIMARY = Color("1959cf")
+const SKY = Color("78d4ff")
+const NIGHT = Color("0b2453f5")
 const Trial = preload("res://game/trial.gd")
 const COVER = preload("res://assets/title.png")
 const Run = preload("res://game/run.gd")
@@ -58,7 +59,7 @@ func style(color, radius = 18, depth = 4):
 	var box = StyleBoxFlat.new()
 	box.bg_color = color
 	box.set_corner_radius_all(radius)
-	box.shadow_color = Color("041d20bc")
+	box.shadow_color = Color("031339bc")
 	box.shadow_size = 1 if depth else 0
 	box.shadow_offset = Vector2(0, depth)
 	return box
@@ -96,8 +97,8 @@ func button(text, y, callback, color = PAPER, x = 42, w = 356, h = 57):
 			box.set_border_width_all(2)
 			box.border_color = Color.WHITE
 		b.add_theme_stylebox_override(state, box)
-		b.add_theme_color_override("font_" + state + "_color", PAPER if color == TEAL else INK)
-	b.add_theme_color_override("font_color", PAPER if color == TEAL else INK)
+		b.add_theme_color_override("font_" + state + "_color", PAPER if color == PRIMARY else INK)
+	b.add_theme_color_override("font_color", PAPER if color == PRIMARY else INK)
 	b.add_theme_color_override("font_disabled_color", Color("cfc4b7"))
 	panel.add_child(b)
 	b.position = Vector2(x, y)
@@ -168,13 +169,13 @@ func show_page(page):
 			l.rotation = -0.07
 		button("Time trials", 275, show_page.bind("trails"), GOLD)
 		if web:
-			button("Backyard solo", 345, show_page.bind("solo"), TEAL)
+			button("Backyard solo", 345, show_page.bind("solo"), PRIMARY)
 			button("How to play", 415, show_page.bind("guide"))
-			button("Download for multiplayer", 486, downloads, TEAL, 42, 356, 46)
+			button("Download for multiplayer", 486, downloads, PRIMARY, 42, 356, 46)
 		else:
-			button("Play with friends", 345, show_page.bind("online"), TEAL)
+			button("Play with friends", 345, show_page.bind("online"), PRIMARY)
 			button("Backyard solo", 415, show_page.bind("solo"))
-			button("How to play", 486, show_page.bind("guide"), TEAL, 42, 356, 46)
+			button("How to play", 486, show_page.bind("guide"), PRIMARY, 42, 356, 46)
 		button("Sound  " + ("off" if main.muted else "on"), 547, toggle_audio, PAPER, 42, 171, 46)
 		if web:
 			button("Use mouse" if mobile else "Use touch", 547, switch_input, PAPER, 227, 171, 46)
@@ -200,7 +201,7 @@ func show_page(page):
 			"Next trail" if g.index < 2 else "Choose trail",
 			462,
 			main.race.bind(g.index + 1) if g.index < 2 else trail_select,
-			TEAL
+			PRIMARY
 		)
 		button("Main menu", 545, main.home, PAPER, 42, 356, 48)
 		return
@@ -223,7 +224,7 @@ func show_page(page):
 				20,
 				GOLD
 			)
-			button("Backyard controls", 445, show_page.bind("help"), TEAL)
+			button("Backyard controls", 445, show_page.bind("help"), PRIMARY)
 		"trails":
 			heading("Time trials")
 			label("Crown    Gold + every ring + no resets", 90, 18)
@@ -234,7 +235,7 @@ func show_page(page):
 					if best
 					else "Gold   %ds" % Trial.MEDALS[i][0]
 				)
-				button(Trial.NAMES[i], 145 + i * 125, main.race.bind(i), GOLD if i == 0 else TEAL)
+				button(Trial.NAMES[i], 145 + i * 125, main.race.bind(i), GOLD if i == 0 else PRIMARY)
 				var mark = (
 					"Crowned"
 					if main.config.get_value("crowns", Trial.NAMES[i], false)
@@ -254,14 +255,14 @@ func show_page(page):
 			label("Bank 45 acorns in 10 minutes.\nBeat your fastest time.", 160, 22)
 			var best = main.record("Cat chase" if cat_enabled else "Co-op", 1)
 			label("Best   " + (stamp(best) if best else "—"), 254, 23, GOLD)
-			button("House cat     " + ("On" if cat_enabled else "Off"), 321, toggle_cat, TEAL)
+			button("House cat     " + ("On" if cat_enabled else "Off"), 321, toggle_cat, PRIMARY)
 			button("Start run", 432, main.solo.bind(cat_enabled), GOLD)
 		"online":
 			heading("Play together")
 			label("Your name", 97, 18)
 			field(net.nickname, "Squirrel name", 132, func(v): net.nickname = v.strip_edges().left(16))
 			if net.steam:
-				button("Host on Steam", 206, connect_to.bind("steam"), TEAL)
+				button("Host on Steam", 206, connect_to.bind("steam"), PRIMARY)
 				label("Join friends through Steam invites.", 271, 18)
 			else:
 				label("Direct play", 208, 25, GOLD)
@@ -290,7 +291,7 @@ func show_page(page):
 			)
 			label(rule, 308, 17, GOLD)
 			if host:
-				button("Mode    " + net.mode + "   ›", 351, next_mode, TEAL, 30, 380, 46)
+				button("Mode    " + net.mode + "   ›", 351, next_mode, PRIMARY, 30, 380, 46)
 				if net.lobby:
 					button(
 						"Invite on Steam",
@@ -399,7 +400,7 @@ func show_page(page):
 					"Steady camera  " + ("on" if main.steady else "off"),
 					93,
 					main.toggle_steady,
-					TEAL,
+					PRIMARY,
 					42,
 					356,
 					48
@@ -410,11 +411,11 @@ func show_page(page):
 			button("How to play", 243, show_page.bind("controls"))
 			button("Sound  " + ("off" if main.muted else "on"), 321, toggle_audio)
 			if net.rally.active and host:
-				button("Return crew to lobby", 405, main.return_lobby, TEAL)
+				button("Return crew to lobby", 405, main.return_lobby, PRIMARY)
 			elif net.names.size() == 1 and not net.rally.active:
-				button("Restart", 401, main.retry if main.forest else net.begin, TEAL)
+				button("Restart", 401, main.retry if main.forest else net.begin, PRIMARY)
 				if main.forest:
-					button("Choose trail", 475, trail_select, TEAL, 42, 356, 46)
+					button("Choose trail", 475, trail_select, PRIMARY, 42, 356, 46)
 			back = main.home
 		"end":
 			heading("Run complete")
@@ -448,7 +449,7 @@ func show_page(page):
 			if host:
 				button("Run again", 413, net.begin, GOLD)
 				if net.names.size() > 1 or main.online:
-					button("Back to lobby", 485, main.return_lobby, TEAL, 42, 356, 45)
+					button("Back to lobby", 485, main.return_lobby, PRIMARY, 42, 356, 45)
 			else:
 				label("Waiting for the host", 443, 20)
 			back = main.home
@@ -744,7 +745,6 @@ func trail_hud(g):
 	var d = -player.pos.z
 	var t = clampf(d / g.distance, 0, 1)
 	var rush = g.time < g.boost_end
-	var mint = Color("64ffda")
 	if g.ring_flash > g.time and not main.steady:
 		var power = (g.ring_flash - g.time) / 0.7
 		for i in 18:
@@ -771,10 +771,10 @@ func trail_hud(g):
 	card(Rect2(mid - 98, 22, 196, 62))
 	text_at(stamp(clock), mid - 98, 65, 34, GOLD if rally.active and clock < 15 else PAPER, 196)
 	card(Rect2(size.x - 197, 22, 173, 87))
-	text_at("%d m/s" % roundi(g.speed), size.x - 197, 61, 28, mint if rush else PAPER, 173)
+	text_at("%d m/s" % roundi(g.speed), size.x - 197, 61, 28, SKY if rush else PAPER, 173)
 	for i in 5:
 		var pos = Vector2(size.x - 161 + i * 25, 84)
-		draw_circle(pos, 7, mint if rush else (GOLD if i < g.streak else Color("567371")), true, -1, true)
+		draw_circle(pos, 7, SKY if rush else (GOLD if i < g.streak else Color("516d99")), true, -1, true)
 	var start = Vector2(mid - 208, bottom - 14)
 	draw_line(start, start + Vector2(416, 0), NIGHT, 10, true)
 	draw_line(start, start + Vector2(416 * t, 0), GOLD, 5, true)
@@ -784,7 +784,7 @@ func trail_hud(g):
 		var p = start + Vector2(-416 * g.rings[i].z / g.distance, -13)
 		draw_circle(p, 5, NIGHT)
 		draw_circle(
-			p, 4, mint if g.caught.has(i) else GOLD, g.caught.has(i), -1 if g.caught.has(i) else 2, true
+			p, 4, SKY if g.caught.has(i) else GOLD, g.caught.has(i), -1 if g.caught.has(i) else 2, true
 		)
 	if rally.active:
 		for id in rally.poses:
@@ -792,7 +792,7 @@ func trail_hud(g):
 				var p = start + Vector2(clampf(-416 * rally.poses[id].z / g.distance, 0, 416), 0)
 				draw_circle(p, 7, NIGHT)
 				draw_circle(p, 5, Color(Critter.SCARVES[net.names.keys().find(id)]))
-	draw_circle(start + Vector2(416 * t, 0), 8, mint, true, -1, true)
+	draw_circle(start + Vector2(416 * t, 0), 8, SKY, true, -1, true)
 	if rally.active and rally.elapsed < 0:
 		if mobile:
 			bottom -= 136
@@ -880,7 +880,7 @@ func trail_hud(g):
 		notice = rally.announced
 	if notice:
 		card(Rect2(mid - 192, 99, 384, 44))
-		text_at(notice, mid - 192, 128, 19, mint if g.split_delta <= 0 else PAPER, 384)
+		text_at(notice, mid - 192, 128, 19, SKY if g.split_delta <= 0 else PAPER, 384)
 
 
 func rally_results(host):
@@ -903,7 +903,7 @@ func rally_results(host):
 		)
 	if host:
 		button("Play again", 406, net.begin, GOLD)
-		button("Back to lobby", 479, main.return_lobby, TEAL, 42, 356, 46)
+		button("Back to lobby", 479, main.return_lobby, PRIMARY, 42, 356, 46)
 	else:
 		label("Waiting for the host", 451, 20)
 	button("Leave game", 555, main.home, PAPER, 42, 356, 48)

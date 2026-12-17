@@ -115,8 +115,7 @@ func handle(event, size):
 
 func draw(ui):
 	var pos = stick(ui.size)
-	var mint = Color("6ef5d3")
-	var dark = Color("072c30bf")
+	var dark = Color(ui.INK, 0.75)
 	ui.draw_circle(pos, 107, dark)
 	ui.draw_arc(pos, 104, 0, TAU, 72, Color("fff1cfa5"), 3, true)
 	for v in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
@@ -125,7 +124,7 @@ func draw(ui):
 		ui.draw_polyline(
 			PackedVector2Array([tip - v * 11 - side, tip, tip - v * 11 + side]), ui.PAPER, 4, true
 		)
-	ui.draw_circle(pos + axis * 65, 40, mint if move_id >= 0 else Color("fff1cfba"), true, -1, true)
+	ui.draw_circle(pos + axis * 65, 40, ui.SKY if move_id >= 0 else Color("fff1cfba"), true, -1, true)
 	var items = controls(ui.size)
 	for action in items:
 		var a = items[action]
@@ -133,7 +132,7 @@ func draw(ui):
 		var active = sliding if action == "Slide" else pressed.values().has(action)
 		var fill = ui.GOLD if action == "Jump" else dark
 		if active:
-			fill = mint
+			fill = ui.SKY
 		ui.draw_circle(center, a.z, fill, true, -1, true)
 		ui.draw_arc(center, a.z - 2, 0, TAU, 56, ui.PAPER, 3, true)
 		var ink = ui.PAPER if fill == dark else ui.INK
