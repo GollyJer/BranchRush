@@ -77,6 +77,15 @@ func _ready():
 	canvas.add_child(ui)
 	ui.setup(self)
 	menu_camera()
+	if ui.preview and ui.preview.start:
+		var mode = ui.preview.start
+		if mode in Trial.NAMES:
+			race(Trial.NAMES.find(mode))
+		elif mode in ["Co-op", "Cat chase"]:
+			solo(mode == "Cat chase")
+		ui.preview.start = ""
+		if net.game and not touch.enabled:
+			ui.toast("Click to capture the mouse")
 
 
 func menu_camera():
@@ -392,6 +401,11 @@ func _unhandled_input(event):
 		return
 	if touch.enabled and event is InputEventMouse:
 		return
+	if ui.preview and not touch.enabled and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		if event is InputEventMouseButton and event.pressed:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		if event is InputEventMouse:
+			return
 	if forest and event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_R:

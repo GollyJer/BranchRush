@@ -22,6 +22,7 @@ var mode_index = 0
 var address = "127.0.0.1"
 var panel
 var web = OS.has_feature("web")
+var preview
 var pointer_listener
 var mobile: bool:
 	get:
@@ -32,6 +33,7 @@ func setup(root):
 	main = root
 	net = root.net
 	if web:
+		preview = JavaScriptBridge.get_interface("window").branchRushPreview
 		# Escape may be consumed by the browser when it releases the mouse.
 		pointer_listener = JavaScriptBridge.create_callback(on_pointer_change)
 		JavaScriptBridge.get_interface("document").addEventListener("pointerlockchange", pointer_listener)
@@ -132,8 +134,12 @@ func show_page(page):
 		var game_canvas = JavaScriptBridge.get_interface("document").getElementById("canvas")
 		var title = net.game.mode if page == "run" else page.capitalize()
 		game_canvas.setAttribute("aria-label", "Branch Rush • " + title)
+		if preview:
+			preview.mode = net.game.mode if net.game else ""
 	Input.mouse_mode = (
-		Input.MOUSE_MODE_CAPTURED if page == "run" and not mobile else Input.MOUSE_MODE_VISIBLE
+		Input.MOUSE_MODE_CAPTURED
+		if page == "run" and not mobile and not (preview and preview.start)
+		else Input.MOUSE_MODE_VISIBLE
 	)
 	if canvas:
 		canvas.hide()

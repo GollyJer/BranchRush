@@ -109,6 +109,14 @@ Configure the Android and Java SDK paths in Godot 4.5.2 and install its Android 
 
 Set `BRANCH_RUSH_KEY_DIR` to a private directory outside the repository containing a PKCS#12 keystore named `release.p12` with alias `branchrush` and a file named `pass` containing its password. Keep a secure backup. Use the same key and increase `version/code` for updates. The desktop workflow does not sign Android releases.
 
+### Live browser preview
+
+Install the Godot 4.5.2 web export templates and Python 3.10 or newer. From the checkout you want to edit, run `python3 scripts/preview.py` and open [the local preview](http://127.0.0.1:4780/). Set `GODOT` to the editor executable if it is outside your PATH. Use `--port` to run a second checkout on another port.
+
+Save a change in `game/`, `assets/` or `web/` to refresh connected tabs. Existing GDScript edits reuse the exported assets. A failed Godot build keeps the previous version playable and prints the error in the terminal. The preview restarts the current trail or Backyard mode from the beginning. Click once to recapture the mouse after a restart. A manual refresh returns to the main menu.
+
+The server listens only on loopback. It follows the working files, including uncommitted edits. Stop it with Ctrl+C. GitHub Pages uses the separate release build below.
+
 ### Web publishing
 
 With the Godot 4.5.2 web export templates installed, run `scripts/package-web.sh` on Linux. Serve `build/web/` over HTTP or HTTPS with the `application/wasm` MIME type for WebAssembly. The single-threaded export works on static hosting without cross-origin isolation headers.
