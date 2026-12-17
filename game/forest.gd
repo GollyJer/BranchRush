@@ -4,14 +4,10 @@ const Model = preload("res://game/mesh.gd")
 const Critter = preload("res://game/critter.gd")
 const BARK = preload("res://assets/bark.png")
 const LEAVES = preload("res://assets/bough.png")
-const HAZE = ["a8c6bd", "81b2b0", "cbadbd"]
-const LIGHT = ["ffdf9d", "fff0b8", "ffc596"]
-const SKY = ["6dbdde", "669baf", "71528d"]
 var rng = RandomNumberGenerator.new()
 var trial
 var paws = []
 var reach = 0.0
-var sun
 var wood_count = 0
 var leaf_count = 0
 var wood
@@ -20,7 +16,6 @@ var props
 var nuts = []
 var hoops = []
 var phantom
-var sparks = []
 var clock = 0.0
 
 
@@ -54,41 +49,13 @@ func begin(mat):
 	return batch
 
 
-func setup(g):
+func setup(g, foliage):
 	var lightweight = OS.has_feature("mobile") or OS.has_feature("web")
 	trial = g
 	rng.seed = 8347 + g.index
-	var env = Environment.new()
-	env.background_mode = Environment.BG_SKY
-	env.sky = Sky.new()
-	var sky = ProceduralSkyMaterial.new()
-	sky.sky_top_color = Color(SKY[g.index])
-	sky.sky_horizon_color = Color(HAZE[g.index])
-	sky.ground_horizon_color = sky.sky_horizon_color
-	sky.ground_bottom_color = Color("294844")
-	sky.sky_curve = 0.42
-	env.sky.sky_material = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("c1d1e2")
-	env.ambient_light_energy = 0.84
-	env.fog_enabled = true
-	env.fog_light_color = Color(HAZE[g.index])
-	env.fog_mode = Environment.FOG_MODE_DEPTH
-	env.fog_depth_begin = 5
-	env.fog_depth_end = 94
-	env.fog_depth_curve = 0.96
-	env.fog_density = 1.0
-	env.fog_sun_scatter = 0.04
-	sun = DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-39, -47, 0)
-	sun.light_color = Color(LIGHT[g.index])
-	sun.light_energy = 0.94
-	sun.shadow_enabled = not lightweight
-	sun.directional_shadow_max_distance = 58
-	sun.shadow_bias = 0.08
-	add_child(sun)
 	var bark = material(BARK)
 	var leaf = material(LEAVES)
+	leaf.albedo_color = foliage
 	for section in g.sections:
 		wood_count = 0
 		leaf_count = 0
@@ -166,13 +133,6 @@ func setup(g):
 		nut.scale = Vector3.ONE * 0.56
 		nut.visibility_range_end = 65
 		nuts.append(nut)
-	var flake = Model.new()
-	flake.leaf(Vector3.ZERO, 0.12, Color("ffcc55"), 0)
-	var flake_mesh = flake.finish()
-	for i in 42 if lightweight else 86:
-		var mote = instance(flake_mesh)
-		mote.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		sparks.append(mote)
 	for side in [-1, 1]:
 		var paw = Model.new()
 		paw.rod(Vector3(side * 0.065, -0.14, 0.23), Vector3.ZERO, 0.074, 0.051, Color("ab4b21"), 14)
@@ -202,7 +162,6 @@ func setup(g):
 		node.material_override = tint
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	phantom.hide()
-	return env
 
 
 func vertex(batch, p, normal, uv, color):
@@ -489,15 +448,6 @@ func animate(dt):
 		if nut.visible:
 			nut.rotation.y = 2.3 * clock + i
 			nut.position.y = trial.course.food[i].y + sin(3 * clock + i) * 0.12
-	for i in sparks.size():
-		var flake = sparks[i]
-		flake.position = Vector3(
-			sin(0.7 * clock + i * 57) * 12,
-			fposmod(i * 17.1 - clock * 1.83 - player.pos.y, 15) - 6,
-			fposmod(13.45 * i + clock * 1.2 - player.pos.z, 36) - 32
-		)
-		flake.position += player.pos
-		flake.rotation = Vector3(clock * 2.1 + i, i + clock, clock * 1.3)
 	var echo = trial.echo()
 	phantom.visible = echo != null and echo.distance_to(player.pos) > 2.2
 	if phantom.visible:

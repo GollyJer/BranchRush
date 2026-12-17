@@ -10,7 +10,6 @@ var rng = RandomNumberGenerator.new()
 var map
 var nuts = []
 var acorns = []
-var motes = []
 var traps = []
 var clock = 0.0
 var pile = []
@@ -31,32 +30,6 @@ func shade():
 func setup(course):
 	rng.seed = 526
 	map = course
-	var env = Environment.new()
-	env.background_mode = Environment.BG_SKY
-	env.sky = Sky.new()
-	var sky = ProceduralSkyMaterial.new()
-	sky.sky_top_color = Color("4ab4dd")
-	sky.sky_horizon_color = Color("bde5ec")
-	sky.sky_curve = 0.28
-	sky.ground_horizon_color = sky.sky_horizon_color
-	env.sky.sky_material = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("ffefed")
-	env.ambient_light_energy = 0.42
-	env.fog_enabled = true
-	env.fog_light_color = Color("f4ded1")
-	env.fog_density = 0.0036
-	var world = WorldEnvironment.new()
-	world.environment = env
-	add_child(world)
-	var sun = DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-52, -32, 0)
-	sun.light_energy = 0.32
-	sun.light_color = Color("fff2db")
-	sun.shadow_enabled = not (OS.has_feature("mobile") or OS.has_feature("web"))
-	sun.directional_shadow_max_distance = 65
-	sun.shadow_bias = 0.06
-	add_child(sun)
 	var garden = Model.new()
 	garden.box(Vector3.DOWN * 0.5, Vector3(260, 0.9, 260), Color("70a453"))
 	for i in 4:
@@ -130,16 +103,6 @@ func setup(course):
 		trap.scale = Vector3.ONE * 1.3
 		traps.append(trap)
 		trap.hide()
-	var confetti = Model.new()
-	for i in 135:
-		confetti.leaf(
-			Vector3(rng.randf_range(-47, 47), rng.randf_range(0, 28), rng.randf_range(-47, 47)),
-			0.45,
-			shade(),
-			rng.randf() * TAU
-		)
-	for i in 5:
-		motes.append(model(confetti.finish() if i == 0 else motes[0].mesh, Vector3.ZERO))
 
 
 func branch(path):
@@ -293,10 +256,6 @@ func acorn(golden):
 
 func animate(dt, game):
 	clock += dt
-	for i in motes.size():
-		motes[i].position = Vector3(
-			sin(clock * 0.38 + i) * 5, fposmod(28 + i * 5.6 - clock * 1.4, 28) - 14, i * 13 - 26
-		)
 	for i in nuts.size():
 		var nut = nuts[i]
 		var flying = game and game.loose.has(i)

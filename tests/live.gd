@@ -30,6 +30,8 @@ func test():
 	await create_timer(1).timeout
 	assert(a.actors.size() == 1 and b.actors.size() == 1)
 	assert(a.forest and b.forest and a.ui.screen == "run" and b.ui.screen == "run")
+	var sky = a.weather.choice
+	assert(sky >= 0 and b.weather.choice == sky)
 	for step in 2200:
 		for scene in games:
 			var r = scene.net.rally
@@ -48,6 +50,7 @@ func test():
 	a.net.begin()
 	await create_timer(1).timeout
 	assert(a.ui.screen == "run" and b.ui.screen == "run")
+	assert(a.weather.choice == b.weather.choice and a.weather.choice != sky)
 	b.home()
 	await create_timer(0.23).timeout
 	assert(a.net.names.size() == 1 and a.actors.size() == 0)

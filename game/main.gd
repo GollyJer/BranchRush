@@ -14,6 +14,7 @@ var course = Course.new()
 var camera = Camera3D.new()
 var landing = MeshInstance3D.new()
 var yard = Yard.new()
+var weather = preload("res://game/weather.gd").new()
 
 var net = preload("res://game/network.gd").new()
 var ui = preload("res://game/interface.gd").new()
@@ -58,6 +59,7 @@ func _ready():
 	net.finished.connect(finish)
 	net.message.connect(ui.toast)
 	add_child(net)
+	add_child(weather)
 	add_child(yard)
 	yard.setup(course)
 	yard.hide()
@@ -124,9 +126,14 @@ func race(level):
 		var path = file.get_var()
 		if path is PackedVector3Array:
 			g.ghost = path
+	launch_trail(g)
+
+
+func launch_trail(g):
+	camera.environment = weather.start(weather.pick(net.names.keys(), net.generation), g)
 	forest = Forest.new()
 	add_child(forest)
-	camera.environment = forest.setup(g)
+	forest.setup(g, weather.foliage)
 	retry()
 
 
@@ -139,6 +146,7 @@ func retry():
 	recenter()
 	sounds.play("bank")
 	forest.animate(0)
+	weather.animate(0, net.game.players[1].pos)
 
 
 func recenter():
@@ -224,6 +232,7 @@ func clear_forest():
 		forest.queue_free()
 		forest = null
 	camera.environment = null
+	weather.hide()
 
 
 func home():
@@ -254,17 +263,17 @@ func lobby():
 
 
 func start_run():
+	var restarting = yard.visible and not online and ui.screen == "pause"
 	touch.sliding = false
 	clear_forest()
 	clear_actors()
 	var g = net.game
 	if net.rally.active:
 		yard.hide()
-		forest = Forest.new()
-		add_child(forest)
-		camera.environment = forest.setup(g)
-		retry()
+		launch_trail(g)
 	else:
+		var sky = weather.choice if restarting else weather.pick(net.names.keys(), net.generation)
+		camera.environment = weather.start(sky)
 		yard.show()
 	for id in net.names:
 		if id == multiplayer.get_unique_id():
@@ -572,6 +581,7 @@ func _process(dt):
 		return
 	if g.outcome or (ui.screen != "run" and net.names.size() == 1):
 		return
+	weather.animate(dt, g.players[1 if forest else multiplayer.get_unique_id()].pos)
 	if forest:
 		forest.animate(dt)
 		if net.rally.active:

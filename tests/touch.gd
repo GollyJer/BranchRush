@@ -28,6 +28,11 @@ func test():
 	var touch = scene.touch
 	touch.enabled = true
 	scene.race(0)
+	var weather = scene.weather
+	var sky = weather.choice
+	assert(sky >= 0 and weather.visible)
+	scene.retry()
+	assert(weather.choice == sky)
 	var size = scene.ui.size
 	var pos = touch.stick(size) + Vector2.UP * 80
 	finger(0, pos)
@@ -54,7 +59,13 @@ func test():
 	button("Pause")
 	assert(scene.ui.screen == "pause" and touch.axis == Vector2.ZERO and touch.look_id == -1)
 	scene.home()
+	assert(not weather.visible)
 	scene.solo(false)
+	assert(weather.choice != sky and weather.visible)
+	sky = weather.choice
+	button("Pause")
+	scene.net.begin()
+	assert(weather.choice == sky)
 	var player = scene.net.game.players[1]
 	player.points = 5
 	finger(0, Vector2(size.x / 2 - 128, size.y - 48))
@@ -66,5 +77,14 @@ func test():
 	button("Throw")
 	assert(player.bag.is_empty())
 	scene.home()
-	print("Touch movement, camera, jump, slide, checkpoint, pause and backyard checks passed")
+	for i in weather.SKIES.size():
+		weather.start(i, scene.Trial.new(2))
+		assert(weather.pick([1], 0) != i)
+		assert(weather.particles.multimesh.visible_instance_count > 0)
+		assert(weather.material.get_shader_parameter("kind") == weather.SKIES[i].kind)
+		var spans = weather.material.get_shader_parameter("hollows")
+		assert(spans.x > 0 and spans.x < spans.y and spans.y < spans.z and spans.z < spans.w)
+	weather.start(0)
+	assert(weather.material.get_shader_parameter("hollows").x < 0)
+	print("Touch controls, backyard, weather selection, shelter and retry checks passed")
 	quit()

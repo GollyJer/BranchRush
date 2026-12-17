@@ -544,6 +544,12 @@ func _draw():
 			trail_hud(net.game)
 		else:
 			hud(net.game)
+		var opening = not net.game.started if main.forest else net.game.time < 4.0
+		if opening:
+			var sky = main.weather.SKIES[main.weather.choice]
+			var y = 96 if main.forest or not mobile else 155
+			card(Rect2(size.x / 2 - 135, y, 270, 39))
+			text_at(sky.label, size.x / 2 - 135, y + 26, 19, PAPER, 270)
 		if mobile:
 			main.touch.draw(self)
 	elif net.game:
